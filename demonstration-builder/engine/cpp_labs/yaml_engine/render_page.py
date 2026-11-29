@@ -670,6 +670,13 @@ def build_layout(layout_path: "Path | str", dist_dir: Path,
     body = f"{header_html}\n{nav}" if header_html else nav
     page = C.page_shell("page", body, title=spec.get("title", "Lab"), highlight=True,
                         tri_link=True, home_href=home_href)
+    # Cross-demo markers in raw-HTML blocks (html, prose_tabs panels, replay steps)
+    # never pass through the prose path that calls _demo_links, so they would ship
+    # as literal ${demo:...} text. Convert whatever is left, once, over the whole
+    # page (author, 2026-11-28: every reference to another demo is a link). The
+    # names were already checked by _check_demo_links above, so a typo still fails
+    # the build. Never put a marker inside an HTML attribute such as alt="...".
+    page = C._demo_links(page)
 
     stem = layout_path.stem
     name = stem[:-len(".rail")] if stem.endswith(".rail") else stem
