@@ -7,6 +7,10 @@
      are merged by note id. Other browsers show the notes read-only. Re-run add_notes.py to update this block.
      Highlights: select text, pick a colour or add a note. A highlight is stored with its block like a note, plus
      its words and the 32 characters on each side, and is drawn with the CSS Custom Highlight API (no DOM change).
+     A highlight needs no note; one can be added or removed later. After the first colour is chosen, a selection is
+     highlighted at once in the last colour (localStorage wmn-last-color, shared by all local pages), and Esc deletes it
+     while its popup is open. Highlights panel (H, or the toolbar): every highlight, filtered by colour chips (kept in step
+     with the step-through list) and by a search over the words and the note's conversation; a click goes to the highlight.
      AI queue: "For AI" marks a note (ai:true) for an AI, which records the outcome with resolve_notes.py
      (status fixed/answered/declined + resolution); the card shows it, and resolved notes can be hidden.
      Strike: crossed-out words (strike:true) are queued for the AI to delete. Step-through: the toolbar's
@@ -34,6 +38,20 @@
 .wmn-panel{position:fixed;right:12px;bottom:56px;z-index:2147483001;display:none;box-sizing:border-box;width:min(440px,calc(100vw - 24px));max-height:60vh;overflow:auto;background:#fff;border:1px solid var(--wmn-rule);box-shadow:0 2px 8px rgba(0,0,0,.12);padding:10px}
 .wmn-panel .wmn-card{margin:0 0 10px}
 .wmn-old{font-size:.75rem;color:var(--wmn-ink2);margin-bottom:4px}
+.wmn-hpanel{font-family:var(--wmn-sans);font-size:.85rem;line-height:1.4;color:var(--wmn-ink);padding:0 10px 6px}
+.wmn-hctl{position:sticky;top:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff;padding:8px 0;border-bottom:1px solid var(--wmn-rule)}
+.wmn-hsearch{flex:1;min-width:10em;font:inherit;border:1px solid var(--wmn-rule);padding:2px 6px}
+.wmn-chip{display:inline-flex;align-items:center;gap:4px;margin-right:4px}
+.wmn-chip.on{background:var(--wmn-soft);border-color:var(--wmn-accent)}
+.wmn-dot{flex:none;display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid var(--wmn-ink2)}
+.wmn-hrow{display:flex;gap:8px;align-items:flex-start;padding:6px 4px;border-bottom:1px solid var(--wmn-rule);cursor:pointer}
+.wmn-hrow .wmn-dot{margin-top:3px}
+.wmn-hrow:hover{background:var(--wmn-paper)}
+.wmn-hrow.wmn-gone{cursor:default;opacity:.6}
+.wmn-hq{color:#1A1A1A}
+.wmn-hn{font-size:.8rem;color:var(--wmn-ink2);margin-top:2px}
+.wmn-hs{font-size:.7rem;color:var(--wmn-ink2);margin-top:2px}
+.wmn-hpanel mark{background:#FFE08A;color:inherit;padding:0}
 .wmn-card.wmn-float{position:fixed;z-index:2147483002;box-sizing:border-box;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;margin:0;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 .wmn-layer>.wmn-card{position:fixed;left:0;top:0;box-sizing:border-box;width:min(480px,calc(100vw - 24px));max-height:60vh;overflow:auto;margin:0;box-shadow:0 2px 10px rgba(0,0,0,.22)}
 .wmn-layer>.wmn-card.wmn-away{display:none}
@@ -91,7 +109,7 @@ body.wmn-hide-done .wmn-card.wmn-done:not(.wmn-panel .wmn-card){display:none}
 (function(){
 'use strict';
 const FILE='__NOTES_FILE__', HTML='__HTML_FILE__';
-const KEY=location.pathname, DIRKEY='dir:'+KEY.replace(/[^/]*$/,''), LS='wmn-pending:'+KEY, LSHIDE='wmn-hide:'+KEY, LSDONE='wmn-hide-done:'+KEY, LSKEYS='wmn-keys:'+KEY, LSBAR='wmn-bar-off:'+KEY, LSNOASK='wmn-no-ask:'+KEY;
+const KEY=location.pathname, DIRKEY='dir:'+KEY.replace(/[^/]*$/,''), LS='wmn-pending:'+KEY, LSHIDE='wmn-hide:'+KEY, LSDONE='wmn-hide-done:'+KEY, LSKEYS='wmn-keys:'+KEY, LSBAR='wmn-bar-off:'+KEY, LSNOASK='wmn-no-ask:'+KEY, LSCOLOR='wmn-last-color';   // the last highlight colour: one for all pages
 const BLOCKS='p,li,dt,dd,h1,h2,h3,h4,h5,h6,.eq,figure,table,pre,blockquote,.note,.diffnote,.widget,[data-note-block]';
 const OURS='.wmn-mark,.wmn-layer,.wmn-card,.wmn-bar,.wmn-panel,.wmn-banner,.wmn-add,.wmn-pop,.wmn-toast,.wmn-pad';
 /* A notes file belongs to one page, and only add_notes.py links them. This page must be the one the layer was made for,
@@ -122,13 +140,17 @@ window.wmnGuard=e=>{
     const go=box?(down?t.selectionEnd===t.value.length:t.selectionStart===0)&&t.selectionStart===t.selectionEnd:!inside(t,OWNKEYS)&&!inPanel(t);
     if(go){ e.stopImmediatePropagation(); if(e.type==='keydown'){ e.preventDefault(); jump(down?1:-1); } return; }
   }
-  /* H: hide the note under the pointer, to see what it covers; H again shows it. Anywhere else, the page gets the key. */
+  /* H: on a deck, with the pointer over a note, hide that note to see what it covers; H again shows it.
+     Anywhere else, H opens or closes the highlights panel. Like N, the page never gets H. */
   if(e.code==='KeyH'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!inside(e.target,TYPING)){
+    e.stopImmediatePropagation(); if(e.type!=='keydown') return;
+    e.preventDefault();
     const over=document.querySelector('.wmn-card:hover');
-    if(over||peekId){
-      e.stopImmediatePropagation(); if(e.type!=='keydown') return;
-      e.preventDefault(); peek(over); return;
-    }
+    if(peekId||(DECK&&over&&layer.contains(over))) peek(over);
+    else if(hpnl.style.display==='block') hlOpen(false);
+    else if(document.querySelector('.wmn-card textarea')) say('Save or cancel the open note first');
+    else hlOpen(true);
+    return;
   }
   const card=inside(e.target,'.wmn-card')&&e.target.closest('.wmn-card'), mod=e.metaKey||e.ctrlKey, kd=e.type==='keydown', save=e.key==='Enter'&&mod;
   const ta=(card&&card.querySelector('textarea'))||(curTa&&curTa.isConnected?curTa:document.querySelector('.wmn-card textarea'));
@@ -496,6 +518,12 @@ function del(n,quiet){
   document.querySelectorAll('.wmn-card[data-id="'+n.id+'"]').forEach(c=>c.remove());
   changed(); panel();
 }
+/* Remove a highlight's note and its conversation, and keep the highlight (and its For AI flag) */
+function unnote(n){
+  if(!confirm('Remove the note and keep the highlight?')) return;
+  for(const k of ['thread','history','resolution','resolved','status','reviewed','collapsed','pos']) delete n[k];
+  n.text=''; n.updated=now(); redraw(n); panel(); changed();
+}
 /* Queue a note for the AI, or take it off the queue. Queuing again reopens a resolved note. */
 function toggleAI(n){
   if(n.ai) delete n.ai; else { n.ai=true; delete n.status; delete n.reviewed; }
@@ -588,17 +616,27 @@ const bar=el('div','wmn-bar'), info=el('span'), status=el('span'), pnl=el('div',
 const isOff=()=>document.body.classList.contains('wmn-hide');
 function setOff(v){ document.body.classList.toggle('wmn-hide',v); lsSet(LSHIDE,v?'1':null); picking=null; showDiff(null); bar_(); paint(); say(v?'Notes off: N turns them on':'Notes on'); }
 const hideBtn=btn('Notes off',()=>setOff(true),true); hideBtn.title='Turn off everything the notes add to this page. N turns it off and on.';
-const orphBtn=btn('',()=>{ pnl.style.display=pnl.style.display==='block'?'none':'block'; panel(); },true);
+const orphBtn=btn('',()=>{ pnl.style.display=pnl.style.display==='block'?'none':'block'; hpnl.style.display='none'; panel(); },true);
 const aiInfo=el('span'), doneBtn=btn('',()=>{ document.body.classList.toggle('wmn-hide-done'); lsSet(LSDONE,document.body.classList.contains('wmn-hide-done')?'1':null); bar_(); paint(); },true);
 const allBtn=btn('All for AI',()=>{ const open=data.notes.filter(n=>!n.ai&&!n.status); if(!open.length) return; for(const n of open){ n.ai=true; n.updated=now(); } changed(); rerender(); },true);
 const clrBtn=btn('Clear',()=>{ for(const n of data.notes) if(n.ai){ delete n.ai; n.updated=now(); } changed(); rerender(); },true);
 allBtn.title='Queue every open note and highlight for the AI'; clrBtn.title='Take every note off the AI queue';
 /* step-through: ◀ ▶ visit the items of the chosen list in page order, and flash each one */
-const MODES={all:['All',n=>true],ai:['For AI',n=>n.ai],review:['To review',n=>n.status&&!n.reviewed],changed:['Text changed',n=>n.was]};
+/* Highlights and each colour have their own list; a colour list shows in the menu only while it has items */
+const CNAME={y:'Yellow',g:'Green',b:'Blue',p:'Pink'}, isHl=n=>!!(n.hl&&!n.strike);
+const MODES={all:['All',n=>true],hl:['Highlights',isHl]};
+for(const k of Object.keys(COLORS)) MODES['c'+k]=['· '+CNAME[k],n=>isHl(n)&&n.hl.color===k];
+Object.assign(MODES,{ai:['For AI',n=>n.ai],review:['To review',n=>n.status&&!n.reviewed],changed:['Text changed',n=>n.was]});
 const navSel=el('select','wmn-btn alt'), navPos=el('span'), prevB=btn('◀',()=>jump(-1),true), nextB=btn('▶',()=>jump(1),true);
 let mode='all', cur=-1, hoverId=null, stepId=null, peekId=null;   // hoverId: the note under the pointer
 navSel.setAttribute('aria-label','Step through'); prevB.title='Previous'; nextB.title='Next';
-navSel.onchange=()=>{ mode=navSel.value; cur=-1; navPos.textContent=''; navSel.blur(); };   // blur: the arrow keys go back to stepping
+/* The list and the highlights panel's colour chips show the same choice: a colour picks that chip alone, Highlights or All clears them */
+navSel.onchange=()=>{
+  mode=navSel.value; cur=-1; navPos.textContent=''; navSel.blur();     // blur: the arrow keys go back to stepping
+  if(/^c[a-z]$/.test(mode)){ hPick.clear(); hPick.add(mode[1]); } else if(mode==='hl'||mode==='all') hPick.clear();
+  hlList();
+};
+function setMode(m){ if(m===mode) return; mode=m; cur=-1; navPos.textContent=''; bar_(); }
 /* The ← → keys step too, so the toolbar need not be on screen. A page that uses the arrows itself (a slide deck)
    can have them back: the toolbar switch is remembered per page. */
 let keysOn=lsGet(LSKEYS)!=='off', toastT=null;
@@ -635,15 +673,76 @@ function reveal(b){
 }
 function jump(d){
   const L=navItems(); if(!L.length){ navPos.textContent='0/0'; say(MODES[mode][0]+': none'); return; }
-  const k=cur<0?(d>0?0:L.length-1):(Math.min(cur,L.length-1)+d+L.length)%L.length, n=L[k], b=where.get(n.id);
-  if(DECK&&layer.querySelector('textarea')&&!isVis(b)){ say('Save or cancel the open note to go to another slide'); return; }
-  cur=k;
+  const k=cur<0?(d>0?0:L.length-1):(Math.min(cur,L.length-1)+d+L.length)%L.length, n=L[k];
+  if(!goTo(n)) return;
+  cur=k; navPos.textContent=(cur+1)+'/'+L.length;
+  if(isVis(where.get(n.id))) say(MODES[mode][0].replace(/^· /,'')+': '+(cur+1)+' / '+L.length);
+}
+/* Bring an item on screen (on a deck, its slide) and flash it, and a highlight's words too. Used by stepping and the highlights panel. */
+let findT=null;
+function goTo(n){
+  const b=where.get(n.id);
+  if(DECK&&layer.querySelector('textarea')&&!isVis(b)){ say('Save or cancel the open note to go to another slide'); return false; }
   if(DECK){ if(!showBlock(b)) say('That note is on a slide that could not be opened'); else reveal(b); layout(); }
   const e=navEl(n); if(!DECK) e.scrollIntoView({block:'center'});
   stepId=n.id; peekId=null;
   e.classList.remove('wmn-flash'); void e.offsetWidth; e.classList.add('wmn-flash'); setTimeout(()=>e.classList.remove('wmn-flash'),1700);
-  navPos.textContent=(cur+1)+'/'+L.length;
-  if(isVis(b)) say(MODES[mode][0]+': '+(cur+1)+' / '+L.length);
+  const r=canPaint&&rng.get(n.id);
+  if(r){ const h=new Highlight(r); h.priority=1; CSS.highlights.set('wmn-find',h); clearTimeout(findT); findT=setTimeout(()=>CSS.highlights.delete('wmn-find'),1700); }
+  return true;
+}
+
+/* ---- the highlights panel: every highlight, filtered by colour and by words in the highlight or its note; a click goes to it ---- */
+const hpnl=el('div','wmn-panel wmn-hpanel'), hChips=el('span'), hCount=el('span','wmn-count'), hList=el('div'), hSearch=el('input','wmn-hsearch');
+const hPick=new Set();      // the colours chosen; none chosen: all colours
+hSearch.type='search'; hSearch.placeholder='Search highlights and notes'; hSearch.setAttribute('aria-label','Search highlights and notes');
+hSearch.oninput=()=>hlList();
+hSearch.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.stopPropagation(); hlOpen(false); } });
+const hlText=n=>turns(n).map(t=>t.text).join(' ');
+const hlSec=n=>(n.sec||[]).slice(-1)[0]||'';
+function hlOpen(v){ hpnl.style.display=v?'block':'none'; if(v){ pnl.style.display='none'; hlList(); hSearch.focus({preventScroll:true}); } }
+const hlBtn=btn('',()=>hlOpen(hpnl.style.display!=='block'),true); hlBtn.title='List, filter and search your highlights (H)';
+function hlShown(){         // page order; unattached highlights last
+  const q=hSearch.value.trim().toLowerCase(), A=[...navItems('hl'),...data.notes.filter(n=>isHl(n)&&!where.has(n.id))];
+  return A.filter(n=>(!hPick.size||hPick.has(n.hl.color))&&(!q||(n.hl.quote+' '+hlText(n)).toLowerCase().includes(q)));
+}
+function marked(t,q){       // t, with every match of q in a <mark>
+  const f=document.createDocumentFragment(), lo=t.toLowerCase(); let i=0;
+  if(q) for(let j=lo.indexOf(q);j>=0;j=lo.indexOf(q,i)){ f.append(t.slice(i,j),el('mark','',t.slice(j,j+q.length))); i=j+q.length; }
+  f.append(t.slice(i)); return f;
+}
+const hCopy=btn('Copy',()=>{
+  const L=hlShown(), md=L.map(n=>{ const t=hlText(n), s=hlSec(n); return '> '+n.hl.quote+(t?'\n\n'+t:'')+(s?'\n\n('+s+')':''); }).join('\n\n---\n\n');
+  (navigator.clipboard?navigator.clipboard.writeText(md):Promise.reject()).then(()=>say('Copied '+L.length+' highlight'+(L.length===1?'':'s')+' as Markdown'),()=>say('Could not copy'));
+},true);
+hCopy.title='Copy the highlights in the list, with their notes, as Markdown';
+const hClose=btn('×',()=>hlOpen(false),true); hClose.title='Close (Esc in the search box)';
+{ const top=el('div','wmn-hctl'); top.append(hChips,hSearch,hCount,hCopy,hClose); hpnl.append(top,hList); }
+function hlList(){
+  if(hpnl.style.display!=='block') return;
+  const A=data.notes.filter(isHl), q=hSearch.value.trim().toLowerCase();
+  for(const k of [...hPick]) if(!A.some(n=>n.hl.color===k)) hPick.delete(k);
+  hChips.replaceChildren(...Object.keys(COLORS).filter(k=>A.some(n=>n.hl.color===k)).map(k=>{
+    const c=btn('',()=>{
+      if(hPick.has(k)) hPick.delete(k); else hPick.add(k);
+      // the step-through list follows: one colour chosen steps through that colour, none or several through all highlights
+      if(hPick.size===1) setMode('c'+[...hPick][0]); else if(mode==='hl'||/^c[a-z]$/.test(mode)||mode==='all') setMode('hl');
+      hlList();
+    },true), d=el('span','wmn-dot');
+    c.className='wmn-btn alt wmn-chip'+(hPick.has(k)?' on':''); d.style.background=COLORS[k];
+    c.append(d,CNAME[k]+' '+A.filter(n=>n.hl.color===k).length); c.title='Show only the colours you choose; with none chosen, all are shown'; return c;
+  }));
+  const L=hlShown(); hCount.textContent=L.length+' of '+A.length;
+  hList.replaceChildren(...L.map(n=>{
+    const r=el('div','wmn-hrow'), d=el('span','wmn-dot'), t=el('div','wmn-grow'), qd=el('div','wmn-hq'), nt=hlText(n);
+    d.style.background=COLORS[n.hl.color]||COLORS.y; qd.append('“',marked(n.hl.quote,q),'”'); t.append(qd);
+    if(nt){ const x=el('div','wmn-hn'); x.append(marked(nt.length>200?nt.slice(0,200)+'…':nt,q)); t.append(x); }
+    t.append(el('div','wmn-hs',(n.num?'#'+n.num+' · ':'')+(where.has(n.id)?hlSec(n):'unattached')));
+    r.append(d,t); r.dataset.id=n.id;
+    if(where.has(n.id)){ r.title='Go to this highlight'; r.onclick=()=>goTo(n); } else r.classList.add('wmn-gone');
+    return r;
+  }));
+  if(!L.length) hList.append(el('div','wmn-old',A.length?'No highlight matches.':'No highlights yet.'));
 }
 /* Open all / Close all: one button; "Close all" while any note on the page is open */
 const cards=()=>data.notes.filter(n=>where.has(n.id)&&shown(n));
@@ -659,7 +758,9 @@ function bar_(){
   const h=data.notes.filter(n=>n.hl).length;
   info.textContent='Notes: '+data.notes.filter(n=>n.text).length+(h?' · Highlights: '+h:'');
   orphBtn.textContent=o+' unattached'; orphBtn.style.display=o?'':'none';
-  navSel.replaceChildren(...Object.entries(MODES).map(([k,[l]])=>{ const o=el('option','',l+' ('+navItems(k).length+')'); o.value=k; o.selected=k===mode; return o; }));
+  navSel.replaceChildren(...Object.entries(MODES).filter(([k])=>!(k==='hl'||/^c[a-z]$/.test(k))||k===mode||navItems(k).length)
+    .map(([k,[l]])=>{ const o=el('option','',l+' ('+navItems(k).length+')'); o.value=k; o.selected=k===mode; return o; }));
+  const H=data.notes.filter(isHl).length; hlBtn.textContent='Highlights ('+H+')'; hlBtn.style.display=H?'':'none'; hlList();
   const q=data.notes.filter(n=>n.ai).length, d=data.notes.filter(n=>n.status).length;
   keysBtn.textContent='← → '+(keysOn?'notes':'page'); keysBtn.style.display=DECK?'none':'';   // on a deck, ← → always belong to the slides
   const C=cards(); allBtn2.textContent=C.some(n=>!n.collapsed)?'Close all':'Open all'; allBtn2.style.display=C.length?'':'none';
@@ -772,6 +873,7 @@ function ask(){
 function init(){
   ROOT=document.querySelector('main')||document.body;
   document.head.append(el('style','',Object.entries(COLORS).map(([k,v])=>'::highlight(wmn-'+k+'){background-color:'+v+'}').join('\n')
+    +'\n::highlight(wmn-find){background-color:rgba(59,91,169,.45)}'
     +'\n::highlight(wmn-diff){background-color:rgba(46,107,52,.22);text-decoration-line:underline;text-decoration-color:#2E6B34}'
     +'\n::highlight(wmn-strike){text-decoration-line:line-through;text-decoration-color:#C0392B;text-decoration-thickness:2px;background-color:rgba(192,57,43,.1)}'));
   diskStamp=data.updated||null;                              // what the notes.js <script> read from disk
@@ -791,7 +893,7 @@ function init(){
   }
   floatDrag();
   const moved=place();
-  bar.append(info,navSel,prevB,navPos,nextB,keysBtn,allBtn2,aiInfo,allBtn,clrBtn,doneBtn,orphBtn,hideBtn,syncBtn,status); document.body.append(bar,pnl);
+  bar.append(info,hlBtn,navSel,prevB,navPos,nextB,keysBtn,allBtn2,aiInfo,allBtn,clrBtn,doneBtn,orphBtn,hideBtn,syncBtn,status); document.body.append(bar,pnl,hpnl);
   // the bar spans the window; space at the end of the page, as tall as the bar, keeps the last lines readable
   const pad=el('div','wmn-pad'); pad.setAttribute('aria-hidden','true'); document.body.append(pad);
   const fit=()=>{ pad.style.height=(bar.offsetHeight+24)+'px'; };
@@ -869,43 +971,54 @@ function init(){
 
   /* highlights: select text, then pick a colour or "Note"; click a highlight to recolour it, edit its note or delete it */
   const pop=el('div','wmn-pop'); document.body.append(pop);
-  const hide=()=>{ pop.style.display='none'; };
+  let fresh0=null;                 // the highlight just made from a selection, while its popup is open: Esc deletes it
+  const hide=()=>{ pop.style.display='none'; fresh0=null; };
   pop.addEventListener('mousedown',e=>e.preventDefault());      // keep the selection while a button is pressed
   function noteFor(n){
     const b=where.get(n.id); if(!b) return;
     const old=document.querySelector('.wmn-card[data-id="'+n.id+'"]'), c=old||el('div','wmn-card');
     if(!old){ c.dataset.id=n.id; after(b,c); } edit(n,c,false);
   }
-  function popup(x,y,n,make){     // n: the clicked highlight; or null, and make() creates one from the selection
+  /* n: the clicked highlight; or null, and make() creates one from the selection. fresh: n was just made from the selection
+     in the last colour used, so the popup still offers Strike, and Delete needs no confirmation. */
+  function popup(x,y,n,make,fresh){
     const get=()=>n||(n=make()), done=()=>{ hide(); getSelection().removeAllRanges(); };
     pop.replaceChildren(...(n&&n.strike?[]:Object.keys(COLORS)).map(k=>{
-      const s=btn('',()=>{ const h=get(); h.hl.color=k; h.updated=now(); done(); paint(); changed(); });
+      const s=btn('',()=>{ const h=get(); h.hl.color=k; lsSet(LSCOLOR,k); h.updated=now(); done(); paint(); changed(); });
       s.className='wmn-sw'+(n&&n.hl.color===k?' on':''); s.style.background=COLORS[k]; s.title='Highlight'; return s;
     }), btn(n&&n.text?'Edit note':'Note',()=>{ const h=get(); done(); noteFor(h); },true),
         btn(n&&n.ai?'✓ For AI':'For AI',()=>{ const h=get(); done(); toggleAI(h); },true));
-    if(!n){ const s=btn('Strike',()=>{ const h=get(); h.strike=true; h.ai=true; h.updated=now(); done(); paint(); changed(); },true); s.title='Cross out: the AI deletes these words'; pop.append(s); }
-    if(n) pop.append(btn(n.strike?'Remove strike':'Delete',()=>{ hide(); if(n.strike) unstrike(n); else del(n); },true));
+    if(!n||fresh){ const s=btn('Strike',()=>{ const h=get(); h.strike=true; h.ai=true; h.updated=now(); done(); paint(); changed(); },true); s.title='Cross out: the AI deletes these words'; pop.append(s); }
+    if(n&&!n.strike&&turns(n).length){ const r=btn('Remove note',()=>{ hide(); unnote(n); },true); r.title='Remove the note and keep the highlight'; pop.append(r); }
+    if(n) pop.append(btn(n.strike?'Remove strike':'Delete',()=>{ hide(); if(n.strike) unstrike(n); else del(n,fresh); },true));
     pop.style.left=Math.max(4,x+scrollX)+'px'; pop.style.top=(y+scrollY+6)+'px'; pop.style.display='flex';
+    fresh0=fresh?n:null;
   }
+  let mups=0;
   document.addEventListener('mouseup',e=>{
-    if(picking||(e.target.closest&&e.target.closest('.wmn-pop'))) return;
+    if(picking||isOff()||(e.target.closest&&e.target.closest('.wmn-pop'))) return;
+    const tok=++mups;
     setTimeout(()=>{
+      if(tok!==mups) return;      // only the latest mouseup acts: an older pending one must not make a second highlight
       const s=getSelection();
       if(s.rangeCount&&!s.isCollapsed){
         const r=s.getRangeAt(0), sc=r.startContainer, b=blockAt(sc.nodeType===1?sc:sc.parentElement), h=b&&grab(b,r);
         if(!h) return hide();
-        const box=r.getBoundingClientRect();
-        return popup(box.left,box.bottom,null,()=>{
-          const n={id:'h'+Date.now().toString(36),tag:b.tagName,fp:fp(b),anchor:anchorOf(b),k:listFor(b).indexOf(b),text:'',hl:Object.assign(h,{color:'y'}),created:now(),updated:now()};
+        const box=r.getBoundingClientRect(), last=lsGet(LSCOLOR);
+        const make=()=>{
+          const n={id:'h'+Date.now().toString(36),tag:b.tagName,fp:fp(b),anchor:anchorOf(b),k:listFor(b).indexOf(b),text:'',hl:Object.assign(h,{color:COLORS[last]?last:'y'}),created:now(),updated:now()};
           context(n,b); data.notes.push(n); numberAll(); where.set(n.id,b); rng.set(n.id,locate(b,n.hl)); paint(); changed(); return n;
-        });
+        };
+        /* Like Books on the Mac: once a colour has been chosen, a selection is highlighted in it at once; the popup can change it */
+        if(COLORS[last]){ const n=make(); s.removeAllRanges(); return popup(box.left,box.bottom,n,null,true); }
+        return popup(box.left,box.bottom,null,make);
       }
       const p=document.caretRangeFromPoint&&document.caretRangeFromPoint(e.clientX,e.clientY);
       const n=p&&data.notes.find(x=>{ const r=rng.get(x.id); return r&&r.isPointInRange(p.startContainer,p.startOffset); });
       if(n) popup(e.clientX,e.clientY+10,n); else hide();
     });
   });
-  document.addEventListener('keydown',e=>{ if(e.key==='Escape') hide(); if(e.key==='Escape'&&picking){ picking=null; if(target) target.classList.remove('wmn-target'); status.textContent=''; bar_(); } });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ const f=fresh0; hide(); if(f&&data.notes.includes(f)) del(f,true); } if(e.key==='Escape'&&picking){ picking=null; if(target) target.classList.remove('wmn-target'); status.textContent=''; bar_(); } });
 }
 function start(){
   const mj=window.MathJax&&MathJax.startup&&MathJax.startup.promise;

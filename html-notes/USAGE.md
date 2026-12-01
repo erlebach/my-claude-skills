@@ -106,7 +106,7 @@ A slide deck has no room in its layout for notes. On a page that cannot scroll, 
 - A long note scrolls inside its card.
 - To see what a note covers, slide the note away: drag it by its header row, footer or margins. Dragging across its text still selects the text. The note stays where you put it, also after a reload, because its position is saved in the notes file. Double-click the header row to put it back in its default place.
 - A note that is open for editing has a grip row at the top (✥ Drag here to move). Drag it by that row; the text box keeps your text and the cursor. A new note keeps the place you give it when you save it. On a page that scrolls, an editor that floats above the page moves the same way, until it closes.
-- To look under a note without moving it, move the pointer over it and press H. One note at a time disappears. Press H again, with the pointer anywhere, to bring it back. Hiding a note is temporary: the note stays in the step-through lists, stepping with ↑ or ↓ shows it again, and so does a reload. With the pointer off any note, H goes to the page.
+- To look under a note without moving it, move the pointer over it and press H. One note at a time disappears. Press H again, with the pointer anywhere, to bring it back. Hiding a note is temporary: the note stays in the step-through lists, stepping with ↑ or ↓ shows it again, and so does a reload. With the pointer off any note, H opens or closes the [Highlights panel](#highlights-panel).
 
 The page decides this by itself when it loads. A note hides what is under it: drag it away, hide it with H, close it, or turn all notes off with N (see [Turn notes off and on](#turn-notes-off-and-on)).
 
@@ -146,7 +146,37 @@ Select text inside a paragraph. A popup appears with:
 - **For AI**: highlight the text and queue it for the AI;
 - **Strike**: cross the text out (see [Strike-through](#strike-through)).
 
-Click a highlight to open the popup again. There you can change the colour, add or edit the note, queue it, or delete it.
+A highlight does not need a note. A colour alone makes a plain highlight, with no card under the paragraph. You can add a note to it later (see below).
+
+**The last colour is remembered**, as in Books on the Mac:
+
+- Until you choose a colour the first time, a selection only opens the popup.
+- After that, a new selection is highlighted at once in the last colour you chose, and the popup opens over it. In the popup, you can change the colour, add a note, choose **Strike** instead, or click **Delete**. Delete asks for no confirmation, because you have just made the highlight.
+- Esc also deletes the new highlight, as long as its popup is still open. Once the popup has closed, Esc deletes nothing.
+- Choosing a colour, for a new highlight or to recolour an old one, makes it the new default. Chrome keeps one default for every page you open from your disk.
+- While notes are off (see [Turn notes off and on](#turn-notes-off-and-on)), a selection makes no highlight.
+
+**Click a highlight** to open its popup again. There you can:
+
+- change the colour;
+- **Note** (or **Edit note**): add a note to the highlight, or edit its note;
+- **For AI**: queue it for the AI;
+- **Remove note**: remove the note and its conversation with the AI, and keep the highlight (only shown when the highlight has a note);
+- **Delete**: remove the highlight and its note, after a confirmation.
+
+On an older highlight's popup, Esc only closes the popup.
+
+### Highlights panel
+
+Press H, or click **Highlights (N)** in the toolbar, to open a list of all your highlights on the page, in page order. Highlights that are unattached come last and are greyed out. Each row shows the colour, the highlighted words, the start of the note (if any), the note's number and the section heading above it.
+
+- **Filter by colour:** click a colour chip to show only that colour. Click more chips to show several colours. With no chip chosen, all colours show. The chips and the toolbar's step-through list follow each other: choosing **· Yellow** in the list chooses only the Yellow chip, **Highlights** or **All** clears the chips; one chosen chip sets the list to that colour, and none or several set it to **Highlights**.
+- **Search:** type in the search box. The list keeps the highlights whose text contains what you typed, in any case, and marks the matches. The search covers the highlighted words, the note, and the rest of the note's conversation: your replies and the AI's replies. It does not cover the section heading or the rest of the paragraph. The row shows the conversation cut at 200 characters, so a match further on lists the row without a visible mark.
+- **Go to a highlight:** click its row. The page scrolls to it (on a slide deck, it brings up the slide), and the highlighted words flash blue.
+- **Copy:** copies the highlights now in the list, with their notes and section headings, as Markdown.
+- **Close:** press H (outside the search box), click **×** or **Highlights (N)**, or press Esc in the search box. In the search box, H types an "h". While a note's text box is open, H does not open the panel; save or cancel the note first.
+
+Strikes are not listed. To step through highlights instead, use the step-through list (see [Step-through](#step-through)).
 
 ### Strike-through
 
@@ -168,11 +198,13 @@ To remove a strike, click the struck words, then **Remove strike**. 🗑 on the 
 
 ### Step-through
 
-Use the list and the ◀ ▶ buttons in the toolbar to move from item to item in page order. Each step scrolls to the item and flashes it. The position shows as, for example, `3/12`. The list has four choices:
+Use the list and the ◀ ▶ buttons in the toolbar to move from item to item in page order. Each step scrolls to the item and flashes it. The position shows as, for example, `3/12`. The list has these choices:
 
 | Choice | Items it visits |
 |---|---|
 | All | Every note, highlight and strike. |
+| Highlights | Every highlight (not strikes); the highlighted words flash blue. Shown only when the page has highlights. |
+| · Yellow, · Green, · Blue, · Pink | The highlights of one colour. Each is shown only while that colour is in use. |
 | For AI | The notes, highlights and strikes in the AI queue. |
 | To review | The AI's results (Fixed, Answered, Declined) that you have not yet marked **Reviewed**. |
 | Text changed | The notes whose paragraph text changed while the note was neither queued nor resolved. The card shows the change: removed words struck through, new words underlined. While the pointer is over the note or the paragraph, the new words are marked in the page. The comparison is by whole words and is approximate; words inside formulas are not marked in the page. |
@@ -192,12 +224,13 @@ The toolbar sits at the bottom of the window, as wide as the page's text column.
 To hide the toolbar, move the pointer to the bottom of the window (over the toolbar) and press Esc. To show it again, press Esc with the pointer near the bottom of the window. The page remembers the choice. From left to right the toolbar shows:
 
 1. the number of notes and highlights;
-2. the step-through list, ◀, the position, ▶, the **← → notes** / **← → page** switch (not on a slide deck), and **Close all** / **Open all**;
-3. the AI queue count, **All for AI** and **Clear**;
-4. **Hide resolved** (only when a card has a status);
-5. **N unattached** (only when some items lost their paragraph);
-6. **Notes off**, which turns off everything the notes add to the page (see [Turn notes off and on](#turn-notes-off-and-on));
-7. the sync state.
+2. **Highlights (N)**, which opens the [Highlights panel](#highlights-panel) (only when the page has highlights; H does the same);
+3. the step-through list, ◀, the position, ▶, the **← → notes** / **← → page** switch (not on a slide deck), and **Close all** / **Open all**;
+4. the AI queue count, **All for AI** and **Clear**;
+5. **Hide resolved** (only when a card has a status);
+6. **N unattached** (only when some items lost their paragraph);
+7. **Notes off**, which turns off everything the notes add to the page (see [Turn notes off and on](#turn-notes-off-and-on));
+8. the sync state.
 
 ### Turn notes off and on
 
@@ -207,7 +240,7 @@ Notes off removes everything the notes add to the page: the toolbar, the banner,
 
 With a note's text box open, N does not switch until you save or cancel the note.
 
-N comes before the page's own use of that key, so a page should not use N. In the `world_models` decks, O opens the speaker notes. Browser shortcuts such as Cmd+N and Cmd+H are not available to the notes, because a browser never passes them to a page.
+N and H come before the page's own use of those keys, so a page should not use N or H (reveal.js, for example, uses H for the previous slide; the arrow keys still work there). In the `world_models` decks, O opens the speaker notes. Browser shortcuts such as Cmd+N and Cmd+H are not available to the notes, because a browser never passes them to a page.
 
 ### Sync
 
@@ -299,8 +332,8 @@ If the notes do not appear:
 3. **Undo for notes and highlights.** Deleting a strike has Undo and no dialog. Notes and highlights still use a confirmation dialog.
 4. **Clear out old deleted ids.** The `deleted` list grows by one id per deletion. Ids older than about 30 days could be dropped, once every tab has synced.
 5. **Choose the open/close key.** Esc opens and closes notes; a setting could let the reader pick another key.
-6. **Export the notes** as a Markdown report: each item with its paragraph, your note and the AI's reply. The notes file already holds this text.
-7. **Search and filter:** find notes by text, by highlight colour or by status.
-8. **Highlights across blocks.** One selection could make one linked highlight per block, instead of being cut at the first block's end.
+6. **Export the notes** as a Markdown report: each item with its paragraph, your note and the AI's reply. The notes file already holds this text. (The highlights panel's **Copy** already does this for highlights.)
+7. **Search and filter notes:** the highlights panel searches highlights and filters them by colour. Notes without a highlight cannot be searched yet, and nothing filters by status.8. **Highlights across blocks.** One selection could make one linked highlight per block, instead of being cut at the first block's end.
 9. **Local server mode** (deferred by the author on 2026-10-21): a small local server writes the notes file, so there is no folder dialog and saving also works in Safari and Firefox.
 10. **Shared notes** (deferred by the author on 2026-10-21): several readers add notes to the same page.
+11. **Search across pages:** a script that searches the notes files of every page in a folder, by colour and by text, and prints or writes an index of the matches.

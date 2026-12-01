@@ -3,6 +3,8 @@
 surroundings, a highlight whose words are gone is unattached, a new highlight is made from a selection,
 a highlight gets a note, both survive a reload, a click on a highlight deletes it, and typing in a note box
 does not trigger the page's own keyboard shortcuts, and the AI queue round-trips through resolve_notes.py.
+Also: a note added to and removed from a plain highlight, the remembered last colour and Esc on a new highlight,
+the highlights panel (colour chips, search, go to, H key) and its sync with the step-through list.
 
     /opt/miniconda3/bin/python test_highlights.py
 """
@@ -87,6 +89,8 @@ def main():
         page.click(".wmn-pop .wmn-sw >> nth=2")
         page.evaluate(nuke)
         ok(page.evaluate(HL, "b") == [["next latent state", 29]], "new blue highlight drawn")
+        ok(page.evaluate("localStorage.getItem('wmn-last-color')") == "b", "the chosen colour is remembered")
+        page.evaluate("localStorage.removeItem('wmn-last-color')")    # the next checks start with no colour chosen
 
         page.evaluate(SELECT, [2, "has", "inside"])
         page.wait_for_timeout(100)
@@ -111,6 +115,115 @@ def main():
         page.wait_for_timeout(100)
         page.click(".wmn-pop >> text=Delete")
         ok(page.evaluate(HL, "b") == [], "click on a highlight, then Delete, removes it")
+
+        # a plain highlight gets a note later, and Remove note takes the note away but keeps the highlight
+        at = ("() => { const r = [...CSS.highlights.get('wmn-y')].find(r => r.toString() === 'world model').getBoundingClientRect();"
+              " return [r.x + r.width / 2, r.y + r.height / 2]; }")
+        page.evaluate(SELECT, [0, "world", "model"])
+        page.wait_for_timeout(100)
+        page.click(".wmn-pop .wmn-sw >> nth=0")
+        page.evaluate(nuke)
+        hid = page.evaluate("() => wmnNotes().notes.find(n => n.hl && n.hl.quote === 'world model').id")
+        page.mouse.click(*page.evaluate(at))
+        page.wait_for_timeout(100)
+        ok(not page.is_visible(".wmn-pop >> text=Remove note") and not page.is_visible(f".wmn-card[data-id={hid}]"),
+           "a plain highlight has no card and no Remove note")
+        page.click(".wmn-pop >> text=Note")
+        page.type(".wmn-card textarea", "later note")
+        page.click(".wmn-card >> text=Save note")
+        ok(page.is_visible(f".wmn-card[data-id={hid}]"), "a note added later to a plain highlight shows a card")
+        page.mouse.click(*page.evaluate(at))
+        page.wait_for_timeout(100)
+        page.click(".wmn-pop >> text=Remove note")
+        n = page.evaluate(f"() => wmnNotes().notes.find(n => n.id === '{hid}')")
+        ok(n is not None and n["text"] == "" and not page.is_visible(f".wmn-card[data-id={hid}]")
+           and ["world model", 4] in page.evaluate(HL, "y") and dialogs[-1] == "Remove the note and keep the highlight?",
+           "Remove note keeps the highlight and drops the card")
+        page.mouse.click(*page.evaluate(at))
+        page.wait_for_timeout(100)
+        page.click(".wmn-pop >> text=Delete")
+        ok(["world model", 4] not in page.evaluate(HL, "y"), "the plain highlight can still be deleted")
+
+        # like Books: once a colour was chosen, a selection is highlighted in it at once; with none, nothing is made
+        count = "() => wmnNotes().notes.length"
+        page.evaluate("localStorage.removeItem('wmn-last-color')")
+        n0 = page.evaluate(count)
+        page.evaluate(SELECT, [0, "predicts", "next"])
+        page.wait_for_timeout(100)
+        ok(page.is_visible(".wmn-pop") and page.evaluate(count) == n0, "no colour chosen yet: a selection only opens the popup")
+        page.click(".wmn-pop .wmn-sw >> nth=0")
+        page.evaluate("localStorage.setItem('wmn-last-color', 'p')")
+        page.evaluate(SELECT, [0, "current", "current"])
+        page.wait_for_timeout(100)
+        ok(["current", 56] in page.evaluate(HL, "p") and page.is_visible(".wmn-pop >> text=Strike")
+           and page.evaluate("getSelection().isCollapsed"), "a selection is highlighted at once in the last colour, and Strike is still offered")
+        page.click(".wmn-pop .wmn-sw >> nth=1")
+        ok(["current", 56] in page.evaluate(HL, "g") and page.evaluate("localStorage.getItem('wmn-last-color')") == "g",
+           "the popup changes the colour of the new highlight, and the new colour is remembered")
+        page.evaluate(SELECT, [0, "latent", "latent"])
+        page.wait_for_timeout(100)
+        before = len(dialogs)
+        page.click(".wmn-pop >> text=Delete")
+        ok(["latent", 34] not in page.evaluate(HL, "g") and len(dialogs) == before, "Delete on a just-made highlight needs no confirmation")
+        page.evaluate(SELECT, [0, "latent", "latent"])
+        page.wait_for_timeout(100)
+        page.keyboard.press("Escape")
+        ok(["latent", 34] not in page.evaluate(HL, "g") and not page.is_visible(".wmn-pop") and len(dialogs) == before,
+           "Esc right after a highlight is made deletes it")
+        page.mouse.click(*page.evaluate("() => { const r = [...CSS.highlights.get('wmn-g')].find(r => r.toString() === 'current').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"))
+        page.wait_for_timeout(100)
+        page.keyboard.press("Escape")
+        ok(["current", 56] in page.evaluate(HL, "g") and not page.is_visible(".wmn-pop"), "Esc on an older highlight's popup only closes it")
+        for q in ("current", "predicts the next"):        # leave the page as before
+            page.mouse.click(*page.evaluate("q => { const r = [...CSS.highlights.values()].flatMap(h => [...h]).find(r => r.toString() === q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }", q))
+            page.wait_for_timeout(100)
+            page.click(".wmn-pop >> text=Delete")
+        ok(page.evaluate(count) == n0, "cleanup")
+
+        # the highlights panel: every highlight in page order, filtered by colour, searched in words and notes; a click goes to one
+        rows = "() => [...document.querySelectorAll('.wmn-hpanel .wmn-hrow .wmn-hq')].map(e => e.textContent)"
+        page.evaluate(nuke)
+        page.click(".wmn-bar >> text=Highlights (3)")
+        ok(page.evaluate(rows) == ["“a cat sat”", "“has emphasised words inside”", "“words that are gone”"],
+           f"the panel lists every highlight in page order, unattached last {page.evaluate(rows)}")
+        page.click(".wmn-hpanel .wmn-chip >> text=Green")
+        ok(page.evaluate(rows) == ["“a cat sat”"], "a colour chip shows only that colour")
+        page.click(".wmn-hpanel .wmn-chip >> text=Green")
+        page.fill(".wmn-hsearch", "NOTE ON")
+        ok(page.evaluate(rows) == ["“has emphasised words inside”"] and page.inner_text(".wmn-hpanel mark") == "note on",
+           "search finds words in a note, in any case, and marks them")
+        page.fill(".wmn-hsearch", "")
+        page.click(".wmn-hpanel .wmn-hrow >> nth=0")
+        find = "() => [...(CSS.highlights.get('wmn-find') || [])].map(r => r.toString())"
+        ok(page.evaluate(find) == ["a cat sat"], "a click on a row goes to the highlight and flashes its words")
+        page.press(".wmn-hsearch", "Escape")
+        ok(not page.is_visible(".wmn-hpanel"), "Esc in the search box closes the panel")
+        page.evaluate("document.activeElement && document.activeElement.blur()")
+        page.keyboard.press("h")
+        ok(page.is_visible(".wmn-hpanel"), "H opens the panel")
+        page.keyboard.press("h")
+        ok(page.input_value(".wmn-hsearch") == "h" and page.is_visible(".wmn-hpanel"), "in the search box, H types an h")
+        page.fill(".wmn-hsearch", "")
+        page.evaluate("document.activeElement.blur()")
+        page.keyboard.press("h")
+        ok(not page.is_visible(".wmn-hpanel"), "H closes the panel")
+        names = page.evaluate("() => [...document.querySelectorAll('.wmn-bar select option')].map(o => o.textContent)")
+        ok("Highlights (2)" in names and "· Green (1)" in names and "· Yellow (1)" in names and not any("Blue" in x for x in names),
+           f"the step-through list has Highlights and one entry per colour in use {names}")
+        page.select_option(".wmn-bar select", "cg")
+        page.click(".wmn-bar >> text=▶")
+        ok(page.evaluate(find) == ["a cat sat"], "stepping through one colour goes to its highlights")
+        chips = "() => [...document.querySelectorAll('.wmn-hpanel .wmn-chip.on')].map(e => e.textContent)"
+        page.keyboard.press("h")
+        ok(page.evaluate(chips) == ["Green 1"] and page.evaluate(rows) == ["“a cat sat”"], "a colour chosen in the toolbar list is chosen in the panel too")
+        page.click(".wmn-hpanel .wmn-chip >> text=Yellow")
+        sel = "() => document.querySelector('.wmn-bar select').value"
+        ok(page.evaluate(sel) == "hl", "two chips chosen: the toolbar list steps through all highlights")
+        page.click(".wmn-hpanel .wmn-chip >> text=Green")
+        ok(page.evaluate(sel) == "cy", "one chip chosen: the toolbar list steps through that colour")
+        page.select_option(".wmn-bar select", "all")
+        ok(page.evaluate(chips) == [] and len(page.evaluate(rows)) == 3, "All in the toolbar list clears the chips")
+        page.press(".wmn-hsearch", "Escape")
 
         # the AI queue: queue the note, let resolve_notes.py answer it, see the answer in the page
         res = [sys.executable, str(Path(__file__).with_name("resolve_notes.py")), str(d / "t.html")]
@@ -168,7 +281,7 @@ def main():
 
         # step-through: three lists; a paragraph edited without a resolved note counts as "Text changed"
         opts = "() => [...document.querySelectorAll('.wmn-bar select option')].map(o => o.textContent)"
-        ok(page.evaluate(opts) == ["All (4)", "For AI (0)", "To review (3)", "Text changed (1)"], f"step-through counts {page.evaluate(opts)}")
+        ok(page.evaluate(opts) == ["All (4)", "Highlights (3)", "· Yellow (2)", "· Green (1)", "For AI (0)", "To review (3)", "Text changed (1)"], f"step-through counts {page.evaluate(opts)}")
         page.select_option(".wmn-bar select", "review")
         page.click(".wmn-bar >> text=▶")
         ok("1/3" in page.inner_text(".wmn-bar") and page.evaluate("(document.querySelector('.wmn-flash') || {dataset: {}}).dataset.id") == sid,
@@ -611,8 +724,10 @@ h2{position:absolute;left:0;right:0;top:110px;height:300px;margin:0;font-size:80
         deck.evaluate("() => { window.pageKeys = 0; window.addEventListener('keydown', () => window.pageKeys++); }")
         deck.keyboard.press("h")
         deck.wait_for_timeout(50)
-        ok(deck.evaluate("s => getComputedStyle(document.querySelector(s)).visibility", card2) == "visible" and deck.evaluate("window.pageKeys") == 1,
-           "H with the pointer off any note is not ours; the page gets it")
+        ok(deck.evaluate("s => getComputedStyle(document.querySelector(s)).visibility", card2) == "visible" and deck.evaluate("window.pageKeys") == 0
+           and deck.is_visible(".wmn-hpanel"), "H with the pointer off any note opens the highlights panel, and the page does not get it")
+        deck.press(".wmn-hsearch", "Escape")
+        ok(not deck.is_visible(".wmn-hpanel"), "Esc in its search box closes the panel again")
         deck.hover(f"{card2} .wmn-text")
         deck.keyboard.press("h")
         deck.wait_for_timeout(100)
