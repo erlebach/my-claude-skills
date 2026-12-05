@@ -122,6 +122,8 @@ hugo --noBuildLock -d scratch/checkbuild --clock 2027-05-01T12:00:00-04:00   # w
 ```
 
 - Do not run a plain `hugo` beside the author's preview.
+- **Check every new anchor and every link to it in the check build.** Hugo drops characters from heading ids: "Min–max scaling" becomes `#minmax-scaling` (the en dash goes). The "Questions people ask" entries are bold paragraphs and have no anchor.
+- **Every displayed computation that quotes data** ("(95 − 28)/(310 − 28) = 0.24") is recomputed from its printed inputs by a script, as `check_displayed_explainers.py` does.
 - A new build check is verified only after it has failed once: break the data, build, see the error, restore the file, build clean.
 - Run the prose check on each new or changed text file and fix every `WRAP`, `LISTGAP` and `INDENT` finding:
 

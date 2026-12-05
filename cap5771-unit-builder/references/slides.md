@@ -32,3 +32,8 @@ The explainer build scripts draw every figure from the numbers script, so export
 - Write a dollar amount as `\$` (`\\$` in a YAML string in double quotes). A plain `$` starts a formula, so two amounts in one line become math (Module 2, 2026-11-16).
 - **Put the message of a figure slide in its title, with no body text.** Body text leaves the figure little room; move its facts to the slides next to it (Module 2, 2026-11-16).
 - Every number comes from the notes or the numbers script. The slides are part of the second source check (`verification.md` §3c).
+- **After each compile, restore the author's notes layer:** `python3 ~/.claude/skills/html-notes/scripts/add_notes.py <deck>.html`. The compiler writes the deck without it. Back up `<deck>.notes.js` first, and confirm afterwards that it is unchanged (Module 2, 2026-12-05).
+- **A fraction in a bullet:** write `$x' = \dfrac{x - \min x}{\max x - \min x}$`. With `/` and `\min`, the compiler's math renderer spaced the formula badly. The prime of `x'` still renders slightly detached.
+- **A bullet keeps the qualifiers of the notes** (which objects, which difference, which method). A shortened bullet can turn a true claim into a false one.
+- **A link from a slide** to the module's Data page opens in a new tab, and its text says so: "the 12 customers (opens in a new tab)". The deck is static HTML, so the link cannot use Hugo functions: check that it works under the site's baseURL.
+- **The browser's find (Cmd+F) searches only the slide on screen:** the deck hides the other slides with `visibility: hidden`. To search a deck, print it to PDF (the print style shows every slide), or search the notes. A scroll view for the decks was proposed to the author on 2026-12-05 and is not decided.
