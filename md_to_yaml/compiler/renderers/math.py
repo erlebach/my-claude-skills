@@ -65,18 +65,35 @@ def strip_math_display_inline_from_heading_html(html: str) -> str:
     return out
 
 
+# latex2mathml writes \hat as the ASCII circumflex U+005E, which Chrome draws as a tall
+# stretched triangle over the base. U+02C6 (modifier letter circumflex) draws a normal hat.
+# latex2mathml writes x' as <msup><mi>x</mi><mi>′</mi></msup>. U+2032 is already a raised glyph,
+# so Chrome raises it a second time and it sits detached from x. Set it inline after the base instead.
+_PRIME_SUP = re.compile(r"<msup>(<mi>[^<]*</mi>)(?:<mi>(&#x0203[234];)</mi>|<mrow><mi>(&#x0203[234];)</mi></mrow>)</msup>")
+
+
+def fix_prime(mathml: str) -> str:
+    """Draw x' as x followed by an inline prime (found on CAP5771 decks, 2026-12-05)."""
+    return _PRIME_SUP.sub(lambda m: f'{m.group(1)}<mo lspace="0" rspace="0">{m.group(2) or m.group(3)}</mo>', mathml)
+
+
+def fix_hat_accent(mathml: str) -> str:
+    r"""Draw \hat with U+02C6 instead of U+005E (found on CAP5771 decks, 2026-12-05)."""
+    return mathml.replace("<mo>&#x0005E;</mo></mover>", "<mo>&#x002C6;</mo></mover>")
+
+
 def render_math_inline(tex: str) -> str:
     """Convert inline LaTeX expression to MathML with display='inline'."""
-    return strip_mathml_xmlns(
+    return fix_prime(fix_hat_accent(strip_mathml_xmlns(
         latex2mathml.converter.convert(tex, display="inline")
-    )
+    )))
 
 
 def render_math_display(tex: str) -> str:
     """Convert display LaTeX expression to MathML with display='block'."""
-    return strip_mathml_xmlns(
+    return fix_prime(fix_hat_accent(strip_mathml_xmlns(
         latex2mathml.converter.convert(tex, display="block")
-    )
+    )))
 
 
 def expand_color_macros(tex: str, macros: dict[str, str]) -> str:
