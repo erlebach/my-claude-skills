@@ -61,7 +61,18 @@ Keep a figure static when nothing changes in it that the reader must see change:
 
 - The page is still an illustrated post on one question. The prose leads; each interactive figure serves the step of the argument in its section.
 - The default state is a correct static figure: it reads correctly with no interaction, in a screenshot and when printed. The prose states what that default state shows.
-- One or two controls per figure, native and keyboard-operable (`<input type="range">`, buttons, `<select>`), with a visible label and the current value. Pointing (hover) may add detail, but nothing is reachable only by hover: a click or a key gives it too.
+- One or two controls per figure, native and keyboard-operable, with a visible label and the current value. Pointing (hover) may add detail, but nothing is reachable only by hover: a click or a key gives it too.
+- **Choose the control for the task** (author, 2026-11-17). A slider tells the reader "an ordered quantity with many values". With two or three settings it hides the choices. The anomaly-supplement explainers first used sliders with two settings (one or two added baskets; Grubbs' pass 1 and 2), only because the reused helper `ctl_html` made sliders.
+
+    | The control changes | Use |
+    |---|---|
+    | an ordered number with many settings (about 5 or more, or continuous): a threshold, k, a width | a slider, with the current value shown |
+    | 2 to 4 named states or settings to compare | segmented buttons (a radio group), every label visible |
+    | the steps of an algorithm, in order | Back and Next buttons, with "step i of n" |
+    | one object out of many (a customer, a home) | a `<select>`, or a click on the object in the figure |
+    | a state that is on or off | a checkbox |
+
+    `build/supplement-anomaly/build_explainers_unit1.py` has helpers for all four (`ctl_html` from Module 3 for the slider, `seg_html`, `step_html`, `sel_html`) and a `bind()` / `__verify()` that works with each.
 - A live readout shows the numbers that change, next to the figure, with `aria-live="polite"`.
 - The caption says what to try and what to notice, with the numbers: "Move k from 1 to 7. C22 changes to 'yes' at k = 4."
 - No autoplay. Step-through figures have Back and Next buttons; a Play button is optional, and respects `prefers-reduced-motion`.
