@@ -79,6 +79,9 @@ def main():
         page.goto((d / "t.html").as_uri())
         page.wait_for_timeout(500)
         nuke = "() => document.querySelectorAll('.wmn-dialog').forEach(e => e.remove())"
+        def pop_click(sel):   # the save dialog (taller since it shows the folder path) can cover the popup
+            page.evaluate(nuke)
+            page.click(sel)
 
         ok(page.evaluate(HL, "g") == [["a cat sat", 37]], "repeated phrase drawn at its second copy")
         ok("1 unattached" in page.inner_text(".wmn-bar"), "highlight with missing words is unattached")
@@ -86,7 +89,7 @@ def main():
         page.evaluate(SELECT, [0, "next", "state"])
         page.wait_for_timeout(100)
         ok(page.is_visible(".wmn-pop"), "selection opens the popup")
-        page.click(".wmn-pop .wmn-sw >> nth=2")
+        pop_click(".wmn-pop .wmn-sw >> nth=2")
         page.evaluate(nuke)
         ok(page.evaluate(HL, "b") == [["next latent state", 29]], "new blue highlight drawn")
         ok(page.evaluate("localStorage.getItem('wmn-last-color')") == "b", "the chosen colour is remembered")
@@ -94,7 +97,7 @@ def main():
 
         page.evaluate(SELECT, [2, "has", "inside"])
         page.wait_for_timeout(100)
-        page.click(".wmn-pop >> text=Note")
+        pop_click(".wmn-pop >> text=Note")
         page.evaluate(nuke)
         page.type(".wmn-card textarea", "my note on o")
         ok(page.input_value(".wmn-card textarea") == "my note on o"
@@ -113,7 +116,7 @@ def main():
         box = page.evaluate("() => { const r = [...CSS.highlights.get('wmn-b')][0].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }")
         page.mouse.click(*box)
         page.wait_for_timeout(100)
-        page.click(".wmn-pop >> text=Delete")
+        pop_click(".wmn-pop >> text=Delete")
         ok(page.evaluate(HL, "b") == [], "click on a highlight, then Delete, removes it")
 
         # a plain highlight gets a note later, and Remove note takes the note away but keeps the highlight
@@ -121,27 +124,27 @@ def main():
               " return [r.x + r.width / 2, r.y + r.height / 2]; }")
         page.evaluate(SELECT, [0, "world", "model"])
         page.wait_for_timeout(100)
-        page.click(".wmn-pop .wmn-sw >> nth=0")
+        pop_click(".wmn-pop .wmn-sw >> nth=0")
         page.evaluate(nuke)
         hid = page.evaluate("() => wmnNotes().notes.find(n => n.hl && n.hl.quote === 'world model').id")
         page.mouse.click(*page.evaluate(at))
         page.wait_for_timeout(100)
         ok(not page.is_visible(".wmn-pop >> text=Remove note") and not page.is_visible(f".wmn-card[data-id={hid}]"),
            "a plain highlight has no card and no Remove note")
-        page.click(".wmn-pop >> text=Note")
+        pop_click(".wmn-pop >> text=Note")
         page.type(".wmn-card textarea", "later note")
         page.click(".wmn-card >> text=Save note")
         ok(page.is_visible(f".wmn-card[data-id={hid}]"), "a note added later to a plain highlight shows a card")
         page.mouse.click(*page.evaluate(at))
         page.wait_for_timeout(100)
-        page.click(".wmn-pop >> text=Remove note")
+        pop_click(".wmn-pop >> text=Remove note")
         n = page.evaluate(f"() => wmnNotes().notes.find(n => n.id === '{hid}')")
         ok(n is not None and n["text"] == "" and not page.is_visible(f".wmn-card[data-id={hid}]")
            and ["world model", 4] in page.evaluate(HL, "y") and dialogs[-1] == "Remove the note and keep the highlight?",
            "Remove note keeps the highlight and drops the card")
         page.mouse.click(*page.evaluate(at))
         page.wait_for_timeout(100)
-        page.click(".wmn-pop >> text=Delete")
+        pop_click(".wmn-pop >> text=Delete")
         ok(["world model", 4] not in page.evaluate(HL, "y"), "the plain highlight can still be deleted")
 
         # like Books: once a colour was chosen, a selection is highlighted in it at once; with none, nothing is made
@@ -151,19 +154,19 @@ def main():
         page.evaluate(SELECT, [0, "predicts", "next"])
         page.wait_for_timeout(100)
         ok(page.is_visible(".wmn-pop") and page.evaluate(count) == n0, "no colour chosen yet: a selection only opens the popup")
-        page.click(".wmn-pop .wmn-sw >> nth=0")
+        pop_click(".wmn-pop .wmn-sw >> nth=0")
         page.evaluate("localStorage.setItem('wmn-last-color', 'p')")
         page.evaluate(SELECT, [0, "current", "current"])
         page.wait_for_timeout(100)
         ok(["current", 56] in page.evaluate(HL, "p") and page.is_visible(".wmn-pop >> text=Strike")
            and page.evaluate("getSelection().isCollapsed"), "a selection is highlighted at once in the last colour, and Strike is still offered")
-        page.click(".wmn-pop .wmn-sw >> nth=1")
+        pop_click(".wmn-pop .wmn-sw >> nth=1")
         ok(["current", 56] in page.evaluate(HL, "g") and page.evaluate("localStorage.getItem('wmn-last-color')") == "g",
            "the popup changes the colour of the new highlight, and the new colour is remembered")
         page.evaluate(SELECT, [0, "latent", "latent"])
         page.wait_for_timeout(100)
         before = len(dialogs)
-        page.click(".wmn-pop >> text=Delete")
+        pop_click(".wmn-pop >> text=Delete")
         ok(["latent", 34] not in page.evaluate(HL, "g") and len(dialogs) == before, "Delete on a just-made highlight needs no confirmation")
         page.evaluate(SELECT, [0, "latent", "latent"])
         page.wait_for_timeout(100)
@@ -177,7 +180,7 @@ def main():
         for q in ("current", "predicts the next"):        # leave the page as before
             page.mouse.click(*page.evaluate("q => { const r = [...CSS.highlights.values()].flatMap(h => [...h]).find(r => r.toString() === q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }", q))
             page.wait_for_timeout(100)
-            page.click(".wmn-pop >> text=Delete")
+            pop_click(".wmn-pop >> text=Delete")
         ok(page.evaluate(count) == n0, "cleanup")
 
         # the highlights panel: every highlight in page order, filtered by colour, searched in words and notes; a click goes to one
@@ -262,7 +265,7 @@ def main():
         # strike: cross out a word; the AI deletes it and marks it fixed
         page.evaluate(SELECT, [0, "latent", "latent"])
         page.wait_for_timeout(100)
-        page.click(".wmn-pop >> text=Strike")
+        pop_click(".wmn-pop >> text=Strike")
         page.evaluate(nuke)
         ok(page.evaluate(HL, "strike") == [["latent", 34]], "Strike crosses out the words")
         data = page.evaluate("() => wmnNotes()")
@@ -310,13 +313,13 @@ def main():
         # removing a strike: click the struck words, then Remove strike; only its id stays, in "deleted"
         page.evaluate(SELECT, [1, "dog", "dog"])
         page.wait_for_timeout(100)
-        page.click(".wmn-pop >> text=Strike")
+        pop_click(".wmn-pop >> text=Strike")
         page.evaluate(nuke)
         box = page.evaluate("() => { const r = [...CSS.highlights.get('wmn-strike')][0].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }")
         page.mouse.click(*box)
         page.wait_for_timeout(100)
         before = len(dialogs)
-        page.click(".wmn-pop >> text=Remove strike")
+        pop_click(".wmn-pop >> text=Remove strike")
         page.evaluate(nuke)
         left = page.evaluate("() => wmnNotes().notes.filter(n => n.strike && !n.status).length")
         ok(page.evaluate(HL, "strike") == [] and left == 0 and len(dialogs) == before
@@ -497,6 +500,7 @@ def main():
         flip()
         vis = page.evaluate("""() => [...document.querySelectorAll('.wmn-dialog button')].map(b => [b.textContent, getComputedStyle(b).color !== getComputedStyle(b).backgroundColor])""")
         ok(vis == [["Yes, choose folder", True], ["Later", True], ["No", True]], f"the dialog shows Yes, Later and No, all readable {vis}")
+        ok(page.inner_text(".wmn-dialog .wmn-path") == str(d) + "/", "the dialog shows the full path of the page's folder")
         page.click(".wmn-dialog button >> text=Later")
         ok(page.locator(".wmn-dialog").count() == 0, "Later closes the dialog")
         flip()
@@ -879,6 +883,23 @@ if (!d) return; S[i].classList.remove('on'); i = Math.max(0, Math.min(2, i + d))
         ok(hp.evaluate("() => wmnSkip.fromLink() && wmnSkip.list().join() === 'c' && wmnSkip.set('a', true) === false && wmnNotes().hidden.join() === 'b'"),
            "a ?skip= link overrides the list for that view and does not change the saved list")
         hp.close()
+
+        # an edited paragraph whose neighbours repeat in every section ("Data", "Steps") keeps its note in its own section
+        secs = [("A", "Alpha rows of cats and dogs."), ("B", "Beta rows of payments with few frauds."), ("C", "Gamma rows of maps.")]
+        (d / "rep.html").write_text('<!doctype html><html><head><meta charset="utf-8"><title>rep</title></head><body><main>'
+                                    + "".join(f'<h2 id="s{k}">{k}</h2><h3>Data</h3><p>{t}</p><h3>Steps</h3>' for k, t in secs)
+                                    + "</main></body></html>")
+        old = "Beta rows of customers with few frauds."
+        (d / "rep.notes.js").write_text("window.NOTES = " + json.dumps({"version": 1, "updated": "2026-01-01T00:00:00.000Z", "notes": [
+            {"id": "r1", "tag": "P", "fp": re.sub(r"\s+", "", old)[:120], "anchor": "sB", "k": 0, "text": "follow me",
+             "txt": old, "prev": "Data", "next": "Steps", "created": "2026-01-01T00:00:00.000Z", "updated": "2026-01-01T00:00:00.000Z"}]}) + ";\n")
+        subprocess.run([sys.executable, str(Path(__file__).with_name("add_notes.py")), str(d / "rep.html")], check=True, capture_output=True)
+        rp = page.context.browser.new_page()
+        rp.goto((d / "rep.html").as_uri())
+        rp.wait_for_timeout(300)
+        ok(rp.evaluate("() => { const c = document.querySelector('.wmn-card[data-id=r1]'); return !!c && c.previousElementSibling.textContent.startsWith('Beta'); }")
+           and "unattached" not in rp.inner_text(".wmn-bar"), "an edited paragraph between headings that repeat in every section keeps its note")
+        rp.close()
         ok(not errors, f"no page errors {errors}")
     sys.exit(1 if fails else 0)
 

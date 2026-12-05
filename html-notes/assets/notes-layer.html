@@ -35,6 +35,7 @@
 .wmn-sync.warn{color:var(--wmn-loss);font-weight:600;cursor:pointer;text-decoration:underline}
 .wmn-dialog{position:fixed;left:50%;top:30%;transform:translate(-50%,-30%);z-index:2147483003;box-sizing:border-box;width:min(460px,calc(100vw - 24px));font-family:var(--wmn-sans);font-size:.9rem;line-height:1.45;color:var(--wmn-ink);background:#fff;border:1px solid var(--wmn-accent);border-left:4px solid var(--wmn-accent);box-shadow:0 4px 16px rgba(0,0,0,.18);padding:14px 16px}
 .wmn-dialog p{margin:0 0 10px}
+.wmn-path{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;background:var(--wmn-paper);border:1px solid var(--wmn-rule);padding:4px 6px;word-break:break-all;user-select:all}   /* one click selects the whole path, for the folder picker */
 .wmn-panel{position:fixed;right:12px;bottom:56px;z-index:2147483001;display:none;box-sizing:border-box;width:min(440px,calc(100vw - 24px));max-height:60vh;overflow:auto;background:#fff;border:1px solid var(--wmn-rule);box-shadow:0 2px 8px rgba(0,0,0,.12);padding:10px}
 .wmn-panel .wmn-card{margin:0 0 10px}
 .wmn-old{font-size:.75rem;color:var(--wmn-ink2);margin-bottom:4px}
@@ -115,6 +116,8 @@ const OURS='.wmn-mark,.wmn-layer,.wmn-card,.wmn-bar,.wmn-panel,.wmn-banner,.wmn-
 /* A notes file belongs to one page, and only add_notes.py links them. This page must be the one the layer was made for,
    and must load no other notes file; otherwise it stays read-only, so it can never write over another page's notes. */
 const hereFile=decodeURIComponent(location.pathname.split('/').pop());
+/* The folder that holds this page, as a full path when the page is a local file (the folder picker needs it). */
+const DIR=location.protocol==='file:'?decodeURIComponent(location.pathname.replace(/[^/]*$/,'')).replace(/^\/([A-Za-z]:)/,'$1'):'';
 const foreign=(!!hereFile&&hereFile!==HTML)||FILE.replace(/\.notes\.js$/,'')!==HTML.replace(/\.[^.]*$/,'')||[...document.querySelectorAll('script[src$=".notes.js"]')].some(x=>decodeURIComponent(x.getAttribute('src'))!==FILE);
 const canSave=!!window.showDirectoryPicker&&!foreign;
 /* Where keys belong to the page: TYPING for Esc (text entry only; a focused slider or button must not block Esc),
@@ -236,10 +239,18 @@ function secOf(b){
 function best(t,from,to,min){ let j0=-1; for(let j=from;j<to;j++){ const v=dice(t,tk(LIST[j])); if(v>=min){ min=v; j0=j; } } return j0; }
 /* An edited paragraph still sits between its old neighbours: take the most similar block between them.
    If the neighbours are now adjacent, the paragraph was deleted. If the neighbours changed too, use similarity alone. */
+/* A neighbour can occur many times (a heading such as "Data" in every section): try every place where the two
+   neighbours are still close, and keep the most similar block found between them. */
+function hits(t){ const v=LIST.map(x=>dice(t,tk(x))), m=Math.max(.6,...v); return v.length&&m>=.6?v.flatMap((x,j)=>x>=m-1e-9?[j]:[]):[]; }
 function follow(n){
   if(!n.txt) return null;
-  const t=toks(n.txt), pj=n.prev?best(toks(n.prev),0,LIST.length,.6):-1, nj=n.next?best(toks(n.next),0,LIST.length,.6):-1;
-  if(pj>=0&&nj>pj&&nj-pj<=6){ const j=best(t,pj+1,nj,.15); return j>=0?LIST[j]:null; }
+  const t=toks(n.txt), P=n.prev?hits(toks(n.prev)):[], Q=n.next?hits(toks(n.next)):[];
+  let win=false, j0=-1, top=.15;
+  for(const pj of P) for(const nj of Q){
+    if(nj<=pj||nj-pj>6) continue;
+    win=true; for(let j=pj+1;j<nj;j++){ const v=dice(t,tk(LIST[j])); if(v>=top){ top=v; j0=j; } }
+  }
+  if(win) return j0>=0?LIST[j0]:null;
   const j=best(t,0,LIST.length,.5); return j>=0?LIST[j]:null;
 }
 const keyOf=b=>b.tagName+'|'+fp(b);
@@ -772,7 +783,7 @@ function show(state,msg){
   const S={
     synced:['✓ Synced',''], saving:['Saving…',''], readonly:['Read-only here: edit notes in Chrome',''],
     foreign:['⚠ Read-only: this page has no notes file of its own. Run add_notes.py on it','Its notes code was made for '+HTML+' and links '+FILE+'. A notes file belongs to one page.'],
-    connect:['⚠ Not synced: click to choose the folder of this page','Your notes are kept in this browser until Chrome may write '+FILE+'. Choose the folder that contains '+HTML+'; Chrome remembers it.'],
+    connect:['⚠ Not synced: click to choose the folder of this page','Your notes are kept in this browser until Chrome may write '+FILE+'. Choose the folder that contains '+HTML+(DIR?' ('+DIR+')':'')+'; Chrome remembers it.'],
     wrongdir:['⚠ That folder does not contain '+HTML+': click to choose again',''],
     allow:['⚠ Not synced: click to let Chrome write the notes file','Chrome asks again after a restart unless you choose "Allow on every visit". Your notes are kept in this browser until then.'],
     error:['⚠ Not synced: '+(msg||'')+'. Click to try again','Your notes are kept in this browser until the file is written.']};
@@ -864,8 +875,9 @@ function ask(){
   const yes=btn('Yes, choose folder',()=>{ d.remove(); sync('pick'); }), later=btn('Later',()=>{ askLater=true; d.remove(); },true), nope=btn('No',()=>{ lsSet(LSNOASK,'1'); d.remove(); },true);
   later.title='Ask again the next time you open this page'; nope.title='Do not ask again for this page. The red warning in the toolbar still lets you connect.';
   row.append(yes,later,nope);
-  d.append(el('p','','Save your notes to the file '+FILE+'?'),
-           el('p','wmn-old','Your notes are now only in this browser, so clearing its data or using another browser would lose them. Yes: Chrome writes every change to that file, next to '+HTML+', and rereads it when you return to the tab. Chrome needs your permission for the folder, once per folder. Later: ask again next time. No: do not ask again for this page.'),row);
+  d.append(el('p','','Save your notes to the file '+FILE+(DIR?', in this folder?':'?')));
+  if(DIR) d.append(el('p','wmn-path',DIR));
+  d.append(el('p','wmn-old','Your notes are now only in this browser, so clearing its data or using another browser would lose them. Yes: Chrome writes every change to that file, next to '+HTML+', and rereads it when you return to the tab. Chrome needs your permission for the folder, once per folder. Later: ask again next time. No: do not ask again for this page.'),row);
   document.body.append(d);
 }
 

@@ -39,7 +39,7 @@ Each note stores the text of its paragraph, the text of the two paragraphs next 
     The script adds the notes code to the page and creates an empty `page.notes.js`. It never overwrites an existing notes file.
 
 2. Open the page in Chrome.
-3. Add a note. The first time, a dialog asks whether to save your notes to the file. **Yes, choose folder**: choose the folder that contains the page; Chrome remembers it for every page in that folder. **Later**: the notes stay in this browser, and the dialog asks again the next time you open the page. **No**: the notes stay in this browser, and the dialog does not ask again for this page; the red warning in the toolbar still lets you connect.
+3. Add a note. The first time, a dialog asks whether to save your notes to the file. **Yes, choose folder**: choose the folder that contains the page (the dialog shows its full path, which one click selects for copying); Chrome remembers it for every page in that folder. **Later**: the notes stay in this browser, and the dialog asks again the next time you open the page. **No**: the notes stay in this browser, and the dialog does not ask again for this page; the red warning in the toolbar still lets you connect.
 
 To set up and test a page in one step, run `check_notes.py` on it instead (see [Scripts](#scripts)).
 
