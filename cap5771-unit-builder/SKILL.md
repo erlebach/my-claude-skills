@@ -113,6 +113,7 @@ The author annotates pages with the `html-notes` skill. A page then has three ma
 
 - A build script or the slide compiler writes the page again without the blocks. After you regenerate such a page, run `python3 ~/.claude/skills/html-notes/scripts/add_notes.py <page>`. It restores the layer and keeps the notes file. `add_notes.py --all course_site/static --check` lists pages whose layer is out of date.
 - Never edit, overwrite or delete a `.notes.js` file. Back it up before a rebuild, and confirm afterwards that it is unchanged.
+- Run `add_notes.py` only on a page that already has a `<page>.notes.js`. On any other page it adds a layer and creates an empty notes file (two agents did this on the supplement interactives, 2026-12-05). Pages without a layer stay without one.
 - The uncommitted layers are the author's work. Do not commit them with your change unless the author asks; do not revert them.
 
 ## Before you start a unit
