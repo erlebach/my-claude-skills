@@ -124,6 +124,7 @@ hugo --noBuildLock -d scratch/checkbuild --clock 2027-05-01T12:00:00-04:00   # w
 - Do not run a plain `hugo` beside the author's preview.
 - **Check every new anchor and every link to it in the check build.** Hugo drops characters from heading ids: "Min–max scaling" becomes `#minmax-scaling` (the en dash goes). The "Questions people ask" entries are bold paragraphs and have no anchor.
 - **Every displayed computation that quotes data** ("(95 − 28)/(310 − 28) = 0.24") is recomputed from its printed inputs by a script, as `check_displayed_explainers.py` does.
+- **Links from the explainers and interactives to the Data pages:** run `python3 build/check_static_data_links.py` from the workspace folder (`--module module-NN` for one module). It must report 0 problems, and fail with `--break`.
 - A new build check is verified only after it has failed once: break the data, build, see the error, restore the file, build clean.
 - Run the prose check on each new or changed text file and fix every `WRAP`, `LISTGAP` and `INDENT` finding:
 
@@ -145,7 +146,9 @@ For each changed page, at desktop width and at 390 px:
 - the page does not scroll sideways (`document.documentElement.scrollWidth <= innerWidth`);
 - on the rail page, each button shows its panel, and the Course materials links resolve.
 
-For an interactive, also serve it from an empty folder (see `interactive.md`). Stop the server afterwards.
+For an interactive, also serve it from an empty folder, and run axe-core and the shortcut-switch test (see `interactive.md`, "Test"). Stop the server afterwards.
+
+For a check build that a browser opens, build with `-b http://127.0.0.1:<port>/`. Without it, the CSS loads from the live site and the browser blocks it (CORS errors in the console).
 
 Safari and dark mode were never checked on the pilot. Say so in the report if they are still not checked.
 

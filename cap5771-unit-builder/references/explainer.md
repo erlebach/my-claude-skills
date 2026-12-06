@@ -31,6 +31,10 @@ Models:
 - One HTML file with no network requests (decided 2026-11-16): no Google Fonts, no CDN. Without internet, a font link made Chrome slow and stopped Safari from showing the page. The font stacks fall back to local fonts (Georgia, Helvetica, Menlo).
 - The "notes:" tag beside each heading opens the course notes in a new tab (`target="_blank" rel="noopener"`).
 - Every reference to another section of the page ("Section 06") is a link to that section's anchor (`#s6`).
+- **A data line under each section that uses the data** (decided 2026-12-05). The builder calls `add_datarefs(html, "modules/module-NN", {section id: [(anchor, text)]})` from `build/data_links.py` on the finished page, just before it writes it. The function adds "Data: <dataset> (opens in a new tab)" under the section heading, with a link to the dataset's table on the module's Data page. The link opens a new tab, as the "notes:" tags do. The build stops on an anchor that is not on the Data page. Models: the maps near the end of `build/module-02/build_explainer_unit1.py` and `build_explainers.py`.
+    - Sections that get no line: summary sections ("Back to the question"), schematic figures with no data, invented single points, and tables of constants (Grubbs' critical values).
+    - A variant of a dataset that the Data page describes inside another table (the added baskets, the 1,000 holdout draws) links to that table.
+    - Check: `python3 build/check_static_data_links.py --module module-NN`.
 - The color key carries `data-note-block`, so that the html-notes layer can attach a note to it.
 - Run the source check on it (`verification.md` §3) and the browser checks at desktop and 390 px.
 - Multiple explainers per unit are allowed, for example one per lesson, each on its own question (unit 2 has two: "What does one big customer do to the data?" and "How much of the weather data can we throw away?"). List all of them in `unit.yaml`.

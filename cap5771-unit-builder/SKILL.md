@@ -104,6 +104,9 @@ A reader must be able to check a statement about the running example without sea
     - **Checks:** `check_data_links.py` (every link resolves; deck links are relative, open a new tab and say so) and `check_displayed_claims.py` (each quoted computation recomputed from its printed inputs). Both have `--break`.
     - **Claims that rest on every row** (means, standard deviations, correlations, PCA) keep their wording and get a link, not a list of inputs.
 3. **The first mention of a dataset** in each notes section, panel and data slide links to its table on the Data page. In the notes and panels the link opens in the same tab. From a slide it opens in a new tab, and the link text says so: "the 12 customers (opens in a new tab)".
+    - **Explainers:** a data line under the heading of each section that uses a dataset, made by `add_datarefs` in the builder (`references/explainer.md`). It opens a new tab.
+    - **Interactives:** each dataset in "The data" dialog links to its table, through `DATAPAGE` and `data: [anchor, heading]` (`references/interactive.md`, "Data page links"). It opens in the same tab.
+    - **Every dataset of a page is on the Data page**, also data that only an interactive uses. `build/check_static_data_links.py` checks the explainers and interactives of every module, with no exceptions.
 4. **Never a pop-up window** (`window.open`): it changes the context without warning. A native `<dialog>` is accessible, as in the interactives' "The data" dialog; the decks have none yet.
 5. **Modules that share data** (Modules 3 and 4 reuse and extend C1–C24): a label means the same object on every Data page. Check each table against the earlier modules' scripts.
 
@@ -139,7 +142,7 @@ Each step ends at a gate. Do not start the next step until the gate is passed.
 | 3d | Textbook gap check (`verification.md` §3b) | a fresh agent per unit reads the whole textbook section and lists what the notes leave out, as major, medium or minor | **Author decides** what to add; add it with the script; source-check only the new passages |
 | 4 | Visual explainer (`static/explainers/<unit>.html`), with interactive figures where changing the figure is the lesson (`references/explainer.md`, "Interactive figures") | `visual-explainer` skill; a build script | source check; `__verify()`; browser check of every control |
 | 5 | Slides, after the explainers: in the explainer's order, with the explainer's figures exported as SVG, plus slides from the notes for definitions and procedures (`references/slides.md`) | `md_to_yaml` skill | `check_autofit.py` clean; set `materials.slides` in `unit.yaml` |
-| 6 | Interactives (`static/interactives/<name>.html`) | written directly; see `references/interactive.md` | browser check at 16:9 and 390 px, served from an empty folder |
+| 6 | Interactives (`static/interactives/<name>.html`) | written directly; see `references/interactive.md` | browser check at 16:9 and 390 px, served from an empty folder; axe-core 0 violations; Data page links checked |
 | 6b | Second source check | a fresh `sonnet` agent: explainer, interactive text, slides, quiz (`verification.md` §3c) | findings confirmed and fixed |
 | 7 | Practice quiz | a page under the site; set `materials.practice`. After the last unit: the module quiz, `module-NN/practice.md` | build clean; the link resolves |
 | 8 | Module page | links to the parts above. The Materials page lists the unit by itself, from `unit.yaml` | build clean |
@@ -160,7 +163,9 @@ After step 8: report to the author with the verification results (`references/ve
 | Gap check prompt (textbook against notes) | `references/verification.md` §3b |
 | Check build | `cd course_site && hugo --noBuildLock -d scratch/checkbuild` |
 | Browser preview | `hugo server -p 1314 ...` — never port 1313 (the author's preview) |
-| Install the magnifier | `python3 interactives/add_lens.py <name>` (from the workspace folder) |
+| Install the magnifier and the shortcut switch | `python3 interactives/add_lens.py <name>` (from the workspace folder) |
+| Data page links of explainers and interactives | `build/data_links.py` (`add_datarefs`); check with `python3 build/check_static_data_links.py [--module module-NN] [--break]` |
+| Accessibility of an interactive | `references/interactive.md`, "Accessibility"; axe-core 0 violations |
 | Prose format check | `python3 ~/.claude/skills/plain-technical-english/scripts/check_prose.py <file>` |
 | Notes heading map for links from an interactive | `build/notes_headings.py` (inserted at `/*__HEADINGS__*/`) |
 | Check those links against a check build | `python3 build/check_notes_anchors.py` |

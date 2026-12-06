@@ -28,9 +28,40 @@ Make one interactive for each objective that is hard to learn from static text a
 | Data | The unit's running example, with values from the numbers script. The unit's vocabulary headwords. |
 | Plots | Axis labels, a grid, hover values. Give each axis its own range when the units differ. |
 
+## Data page links (decided 2026-12-05)
+
+Each dataset in "The data" dialog also links to its table on the module's Data page, in addition to its link to the notes.
+
+1. Define the Data page once, as a relative path from `static/interactives/`:
+
+   ```js
+   const DATAPAGE = "../modules/module-NN/data/";   // or "../supplements/<module>/data/"
+   ```
+
+2. Give each dataset entry `data: ["<anchor>", "<heading>"]`. The anchor is an id in `content/<folder>/data.md`. The heading is the exact text of that heading on the Data page; the checker compares them.
+3. Under each dataset, the dialog shows one line: "On the Data page of the module: <heading>". The link opens in the same tab, as the notes link above it does. Model: `build/module-02/preprocess.template.html`, lines with `DATAPAGE` and `d.data`.
+4. A dialog that is built as HTML strings, not from `{name, …, note}` entries, keeps the pairs in one table and uses it for every line. Name it `DATAREF` or `ONDATA`. Model: `build/module-06/snn_graph.page.js` (`DATAREF`), `build/module-07/stockbrokers.page.js` (`ONDATA`).
+5. Every dataset of the page has a table on the Data page, also data that only the interactive uses (the stockbrokers of Module 7). Add the table to `build_data_page.py` first. The checker has no exceptions.
+6. The stage captions and the Explore notes line get no Data page links.
+
+Check: `python3 build/check_static_data_links.py --module module-NN` reports 0 problems. With `--break` it must fail.
+
+## Accessibility (decided 2026-12-05)
+
+Every interactive meets these rules. axe-core with the tags wcag2a, wcag2aa, wcag21a, wcag21aa and wcag22aa finds 0 violations on all of them.
+
+| Rule | How | WCAG |
+|---|---|---|
+| A table box that scrolls can be reached with the keyboard | the wrapper of each table in "The data" gets `tabindex="0" role="region" aria-label="<dataset>: <caption>"`. Model: `dataTable = (t, name)` in `preprocess.template.html`. Do the same for any other box that scrolls (the derivation tables of Module 7). | 2.1.1 |
+| The one-key shortcuts can be turned off | the switch `interactives/keys.js`, which `add_lens.py` installs between `<!-- KEYS BEGIN -->` and `<!-- KEYS END -->`. It is one setting for every interactive of the course (localStorage key `cap5771-one-key-shortcuts`). Space, the arrow keys, Escape and Home always work. Do not edit the block; change `keys.js` and reinstall. | 2.1.4 |
+| A button's name contains its visible keys | the step buttons carry a hidden name and the keys: `<span class="sr">Next step</span> <kbd>→</kbd> <kbd>N</kbd>`, with `aria-keyshortcuts="N ArrowRight"`. | 2.5.3 |
+| An answer button reads its answer, not the key number joined to it | the key number is `<b class="num" aria-hidden="true">`, and the button has `aria-keyshortcuts="1"` … `"4"`. Otherwise the answer "11" on button 4 is read as "411". | 1.3.1, 4.1.2 |
+
+Points of a plot that take focus get `role="img"` and an `aria-label` with their values (`nearest.html`).
+
 ## Magnifier
 
-The lens is the ISC5305 file `interactives/lens.js`, with two larger lens sizes added (125 % and 150 %, 2026-11-14); otherwise unchanged. Install it, or update it, from the workspace folder:
+The lens is the ISC5305 file `interactives/lens.js`, with two larger lens sizes added (125 % and 150 %, 2026-11-14); otherwise unchanged. `add_lens.py` also installs the shortcut switch `keys.js` (see "Accessibility"). Install both, or update them, from the workspace folder:
 
 ```bash
 python3 interactives/add_lens.py <name>
@@ -61,3 +92,6 @@ List a page before it is written with `planned: true`; remove that line when the
 4. For every Predict question, compare its answer with the page's own computation, including ties (two objects at the same distance are a tie, and the answer must say so). Run every option combination through every stage in the page (call each `draw` from the console) and check for errors and for "NaN" in the output. Run `__verify()`. On `preprocess.html` this covered 89 combinations and 649 stages.
 5. After you change the file, reload it with a new query string (`?r=2`): going to a new `#` address does not reload the page.
 6. Check the browser console: no errors, no network requests other than the page.
+7. Run axe-core (`/opt/homebrew/lib/node_modules/pa11y/node_modules/axe-core/axe.min.js`, from Playwright with `/opt/miniconda3/bin/python`) with the tags wcag2a, wcag2aa, wcag21a, wcag21aa and wcag22aa. Run it in each mode and with each dialog open, in light and dark mode, at 1600 and 390 px. The result must be 0 violations.
+8. Turn the shortcut switch off in the help dialog. Check that N and the letter keys do nothing, and that the arrow keys, Space and Escape still work. Turn the switch on again.
+9. Run `python3 build/check_static_data_links.py --module module-NN`.
