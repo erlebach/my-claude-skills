@@ -42,3 +42,4 @@ Taken from the `hugo-course-builder` skill and `course_site/CLAUDE.md`, filtered
 - The rail page does not use Zen: `assets/css/rail.css`, `assets/js/rail.js`.
 - Zen styles a `<ul>` that is a direct child of `<article>` as a table.
 - CSS and JS go in `assets/`, not `static/`, so that Hugo fingerprints them.
+- `.Page.Store` survives a rebuild of `hugo server`. Do not use a `.Store` flag to write a `<script>` tag once per page: after a rebuild the page has no script. Write the tag in every shortcode use, and guard the script so that it runs once (`pywidget`, 2026-12-06).
