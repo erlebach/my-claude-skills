@@ -57,6 +57,20 @@ Each unit can have a Python page, where students run the unit's computations and
 
 Change the `.qmd`, the build script or the templates. Never change the generated `python.md`, `python-panels.json`, `data/pywidgets/*.json` or the zip.
 
+## Same build, same files
+
+A Matplotlib SVG has random ids and the time of the run, so each build changes the file in the figures repository. Put this hidden cell at the top of each Python page's `.qmd` file:
+
+```python
+#| include: false
+import os
+import matplotlib.pyplot as plt
+plt.rcParams["svg.hashsalt"] = "cap5771"   # ids from a fixed salt
+os.environ["SOURCE_DATE_EPOCH"] = "0"      # a fixed date in place of the time of the run
+```
+
+Do not use `%config InlineBackend.print_figure_kwargs = {...}` for the date: it replaces Quarto's own setting (`bbox_inches: tight`), and the figure comes out as a raw `<img>`. Check: build twice; `cmp` finds the SVG identical (Module 2 unit 1, 2026-12-06).
+
 ## Quarto quirks (the build script handles them)
 
 - Quarto rejects unknown cell options. Use `#| tags: [...]`.
