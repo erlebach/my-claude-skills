@@ -1,6 +1,6 @@
 ---
 name: cap5771-unit-builder
-description: Use when building or revising a unit or module of the CAP5771 "Introduction to Data Mining" Spring 2027 course site (~/src/2027/cap-f5771-s2027) — goal, takeaway and objectives, vocabulary, course notes, rail page, visual explainer, slides, interactive (including when the author types /design), practice quiz or module page — or when the author asks to "do the next unit", "do Module N", or to repeat the pilot unit's pattern.
+description: Use when building or revising a unit or module of the CAP5771 "Introduction to Data Mining" Spring 2027 course site (~/src/2027/cap-f5771-s2027) — goal, takeaway and objectives, vocabulary, course notes, rail page, visual explainer, slides, interactive (including when the author types /design), practice quiz, module page, or the unit's Python page and its "Try it" demonstrations — or when the author asks to "do the next unit", "do Module N", or to repeat the pilot unit's pattern.
 ---
 
 # CAP5771 unit builder
@@ -110,6 +110,14 @@ A reader must be able to check a statement about the running example without sea
 4. **Never a pop-up window** (`window.open`): it changes the context without warning. A native `<dialog>` is accessible, as in the interactives' "The data" dialog; the decks have none yet.
 5. **Modules that share data** (Modules 3 and 4 reuse and extend C1–C24): a label means the same object on every Data page. Check each table against the earlier modules' scripts.
 
+## The Python page and its demonstrations (decided 2026-12-06)
+
+Each unit can have a Python page, built from one Quarto source. The page holds "Try it" demonstrations: small widgets placed right after the code that they change.
+
+- The course notes and the notebook have no demonstrations, and the interactives stay separate.
+- The author locked five design rules, D1 to D5: coverage, controls, placement and form, the rail, and the pilots. Read them in `references/python-page.md` before you propose, build or change a demonstration.
+- Propose the list of demonstrations to the author before you build them.
+
 ## Pages with the author's notes layer
 
 The author annotates pages with the `html-notes` skill. A page then has three marked blocks (`<!-- html-notes:…:begin -->` … `end -->`) and a `<page>.notes.js` file beside it, which holds the author's notes. Since 2026-12, many decks, explainers and interactives in `course_site/static/` have one.
@@ -157,6 +165,7 @@ After step 8: report to the author with the verification results (`references/ve
 | Source check prompt, build checks, browser checks, report | `references/verification.md` |
 | Interactive pattern (16:9 stage, modes, magnifier, list entry) | `references/interactive.md` |
 | Explainer pattern | `references/explainer.md` |
+| Python page, "Try it" demonstrations, rules D1–D5 | `references/python-page.md` |
 | Slides: order, figures from the explainers, compile | `references/slides.md` |
 | Hugo behaviours that break templates silently | `references/hugo-gotchas.md` |
 | Defects in the staged textbook, and the form the notes use | `references/textbook-defects.md` |
