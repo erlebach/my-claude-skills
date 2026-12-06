@@ -61,6 +61,11 @@ differences:
 - **Output path** must be absolute. `/tmp/` works for throwaways; a project-local `design/` directory for kept assets.
 - **Size is optional** — if omitted, the model chooses its own dimensions. Only pass `--size` when the user specifies one or the layout requires a particular aspect ratio.
 - A call takes about 50 s with luna (measured 2026-10-10: ~5 s for the agent to find the image tool and call it, ~30 s for the image model to draw, ~12 s to save the file). The agent does no work on the picture: it locates `image_gen.imagegen`, passes the prompt, and saves the PNG. A call can still hang when OpenAI is unreachable, so set the `Bash` tool timeout to the **maximum, 600000 ms**, or run it in the background.
+- **Limit every attempt to 5 minutes, and make at most three attempts per image** (rule added 2026-11-27). A call can hang without failing: on 2026-11-27 a terra call sat at 100% CPU for 28 min with an empty log and blocked a whole batch of video images. A Bash tool timeout does not help when the call runs in the background or inside a batch script, so wrap the call itself:
+  ```bash
+  timeout -k 10 300 ~/.claude/skills/gpt-image-bridge/bin/gpt-image-2 "$PROMPT" out.png --agent luna
+  ```
+  Exit status 124 means the 5-minute limit was hit: count it as a failed attempt and retry (for example luna, then terra, then terra). After three failed attempts, stop and report the image as failed rather than retrying further. A batch script that loops over images (such as a video project's `tools/gen-images.sh`) must apply the same limit to each attempt.
 - The wrapper prints the absolute output path to stdout on success, or a tail of the codex log to stderr on failure.
 
 ## Check every image yourself — and fix it yourself
