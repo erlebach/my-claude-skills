@@ -28,6 +28,9 @@ Each unit can have a Python page, where students run the unit's computations and
         - the output has `aria-live="polite"`;
         - every control works with the keyboard.
 - **D4, the rail.** The "In Python" block of a rail panel only links to the section's demonstrations. Each link reads "Try it on the Python page: <question>" and goes to the demonstration's anchor. The rail does not show the demonstration.
+    - Name the panel in the widget div: `::: {.widget name="extra-items" panel="section-09-binary-vectors"}`.
+    - The build writes the links to `python-panels.json` (`widgets`), and `rail.html` shows them.
+    - The build stops if `panel` is missing or is not a section file.
 - **D5, the pilots.** The two pilot widgets of Module 2 unit 1 stay, brought up to D2 and D3.
 
 ## How a demonstration is computed
@@ -60,6 +63,7 @@ Change the `.qmd`, the build script or the templates. Never change the generated
 - Its notebook writer damages the outputs, so the build reruns the notebook with nbclient.
 - `\(` loses its backslash. Write `$…$` in the source.
 - A figure with `fig-alt` comes out as a raw `<img>`.
+- Quarto prints an `error()` of a Lua filter as `ERROR (gotcha.lua:46) …` and exits with code 0. The build script stops when Quarto's error output contains `ERROR`. Without that check, no filter check stops the build (found 2026-12-06).
 
 ## Checks
 
