@@ -21,7 +21,7 @@ Each unit can have a Python page, where students run the unit's computations and
 - **D3, placement and form.**
     - **Placement:** right after the code that the demonstration changes.
     - **Box:** a teal border and a light fill (`#0f766e`), a "Try it" label, and the demonstration's question as its title.
-    - **Visible description:** what the figure shows, what to change, and what to notice.
+    - **Visible description:** what the figure shows, what to change, and what to notice. Write it as the text of the widget div, `::: {.widget name="..."}`, in the `.qmd` file. The build puts it inside the box, in `{{< pywidget >}}…{{< /pywidget >}}`. The build stops if the description is empty.
     - **Accessibility:**
         - every control has a label and shows its value;
         - the SVG has `role="img"` and a label that changes with the values;
