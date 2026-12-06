@@ -129,8 +129,10 @@ const inside=(t,sel)=>!!(t&&t.closest&&t.closest(sel));
    is called first for every key, from a listener in <head>, so it stops the page's handlers and ours; the mouse is not touched. */
 window.wmnGuard=e=>{
   if(pressing) return;       // our own presses of the deck's keys, in showBlock
-  /* N: all notes on or off, anywhere but in a text box. It comes before the page's handlers, so a deck must not use N itself. */
-  if(e.code==='KeyN'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!inside(e.target,TYPING)){
+  /* N: all notes on or off, anywhere but in a text box. It comes before the page's handlers. On a page that uses N itself
+     (an interactive's "next step"), N belongs to the page, and Shift+Alt+N switches the notes; Shift+Alt+N works on every page. */
+  const plainN=!e.altKey&&!e.shiftKey&&!pageN(), altN=e.altKey&&e.shiftKey;
+  if(e.code==='KeyN'&&!e.metaKey&&!e.ctrlKey&&(plainN||altN)&&!inside(e.target,TYPING)){
     e.stopImmediatePropagation(); if(e.type!=='keydown') return;
     e.preventDefault();
     if(document.querySelector('.wmn-card textarea')) say('Save or cancel the open note first'); else setOff(!isOff());
@@ -625,8 +627,12 @@ const orphans=()=>data.notes.filter(n=>!where.has(n.id));
 /* ---- toolbar and unattached-notes panel ---- */
 const bar=el('div','wmn-bar'), info=el('span'), status=el('span'), pnl=el('div','wmn-panel');
 const isOff=()=>document.body.classList.contains('wmn-hide');
-function setOff(v){ document.body.classList.toggle('wmn-hide',v); lsSet(LSHIDE,v?'1':null); picking=null; showDiff(null); bar_(); paint(); say(v?'Notes off: N turns them on':'Notes on'); }
-const hideBtn=btn('Notes off',()=>setOff(true),true); hideBtn.title='Turn off everything the notes add to this page. N turns it off and on.';
+/* Does the page use N itself? Read from the page's own key declarations: aria-keyshortcuts (data-keyshortcuts keeps them
+   while a page's shortcut switch hides them), or data-page-keys="n" on any element. "Shift+N" alone does not count. */
+const pageN=()=>!!document.querySelector('[aria-keyshortcuts~="N" i],[data-keyshortcuts~="N" i],[data-page-keys~="n" i]');
+const nKey=()=>pageN()?'Shift+Alt+N':'N';
+function setOff(v){ document.body.classList.toggle('wmn-hide',v); lsSet(LSHIDE,v?'1':null); picking=null; showDiff(null); bar_(); paint(); say(v?'Notes off: '+nKey()+' turns them on':'Notes on'); }
+const hideBtn=btn('Notes off',()=>setOff(true),true); hideBtn.title='Turn off everything the notes add to this page. '+nKey()+' turns it off and on.';
 const orphBtn=btn('',()=>{ pnl.style.display=pnl.style.display==='block'?'none':'block'; hpnl.style.display='none'; panel(); },true);
 const aiInfo=el('span'), doneBtn=btn('',()=>{ document.body.classList.toggle('wmn-hide-done'); lsSet(LSDONE,document.body.classList.contains('wmn-hide-done')?'1':null); bar_(); paint(); },true);
 const allBtn=btn('All for AI',()=>{ const open=data.notes.filter(n=>!n.ai&&!n.status); if(!open.length) return; for(const n of open){ n.ai=true; n.updated=now(); } changed(); rerender(); },true);
@@ -923,7 +929,7 @@ function init(){
   bar_(); sync('auto');
   window.wmnNotes=()=>data;   // for check_notes.py and debugging
   document.body.append(toast);
-  const onBtn=btn('Turn notes on (N)',()=>setOff(false)); onBtn.className='wmn-on'; document.body.append(onBtn);
+  const onBtn=btn('Turn notes on ('+nKey()+')',()=>setOff(false)); onBtn.className='wmn-on'; document.body.append(onBtn);
   /* Esc opens or closes the note under the pointer. Esc keeps its other jobs first (popup, typing, Reattach);
      with no note under the pointer, the page gets the key. */
   // capture on window: the page's own handlers cannot hide the pointer from us

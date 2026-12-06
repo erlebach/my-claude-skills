@@ -234,13 +234,13 @@ To hide the toolbar, move the pointer to the bottom of the window (over the tool
 
 ### Turn notes off and on
 
-Press N to turn all notes off, and N again to turn them on. The key works with the pointer anywhere, but not while you type in a text box. **Notes off** in the toolbar does the same; while notes are off, a button also appears when you move the pointer to the bottom-left corner of the window.
+Press N to turn all notes off, and N again to turn them on. The key works with the pointer anywhere, but not while you type in a text box. On a page that uses N itself, such as an interactive whose N goes to the next step, N stays with the page: press Shift+Alt+N (Shift+Option+N on a Mac) instead. Shift+Alt+N works on every page. A page uses N when one of its elements has N in `aria-keyshortcuts` ("N ArrowRight"; "Shift+N" does not count), or has `data-page-keys="n"`. **Notes off** in the toolbar does the same; while notes are off, a button also appears when you move the pointer to the bottom-left corner of the window.
 
 Notes off removes everything the notes add to the page: the toolbar, the banner, the cards, the highlights, the **+** button and the selection popup. The page's own keys work as if the notes were not there, and the layout returns to the original. Use this to present, or to work on the page. The page remembers the setting. The notes file does not change.
 
 With a note's text box open, N does not switch until you save or cancel the note.
 
-N and H come before the page's own use of those keys, so a page should not use N or H (reveal.js, for example, uses H for the previous slide; the arrow keys still work there). In the `world_models` decks, O opens the speaker notes. Browser shortcuts such as Cmd+N and Cmd+H are not available to the notes, because a browser never passes them to a page.
+H comes before the page's own use of the key, and so does N on a page that does not declare it (see above), so a page should not use H, and should declare N if it uses it (reveal.js, for example, uses H for the previous slide; the arrow keys still work there). In the `world_models` decks, O opens the speaker notes. Browser shortcuts such as Cmd+N and Cmd+H are not available to the notes, because a browser never passes them to a page.
 
 ### Sync
 
