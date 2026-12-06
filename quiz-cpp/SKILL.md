@@ -88,8 +88,20 @@ e) It prints 3, because it now refers to the last original element.
 - **A distractor must not punish deeper knowledge.** If a stronger student can defend a second option, the item is defective, not hard. ("Which container does insertion NOT invalidate iterators for?" keyed to `std::list` fails this — `std::map` is equally correct.)
 - **Prefer measurable stems to interpretive ones.** "Prints a plausible number" invites two defensible readings; naming the actual value turns the ambiguity into a clean trap.
 - **Uniform choice length.** A conspicuously longer or more hedged option gives the key away.
+- **The form of the choices sets part of the difficulty** (author, 2026-11-22). Pick the form to match the difficulty the author asked for, and pass it to every generator:
+
+    | Form | Example choice | Effect |
+    |---|---|---|
+    | Value plus reason | `` `5 2`, because `f(0)` returns a reference to `u[0]` `` | Easier. A student can rule out a choice by judging its reason without tracing the code, and the reason teaches the rule even to a student who misses the item. The author likes this form for its teaching value. Default for an easy quiz. |
+    | One value, several reasons | two choices both `` `copy copy ` ``, with different reasons | Harder. A student who traced the right output but holds the wrong rule loses the point. |
+    | Bare values | `` `1 2 3` `` / `` `3 1 2` `` / `` `2 3 1` `` | Hardest. No reasoning cue: the student must trace. Best suited to L3 traces in a hard quiz. |
+
+    When a value repeats, exactly one choice has a TRUE reason; every other reason is false, never merely weaker. A "best match among reasonable reasons" key fails the key-blind review, because a strong student can defend a second choice. Reasons add their own cue: the key's reason must not be the longest, the most detailed, or the only hedged one.
+- **State every step a scenario assumes** (author, 2026-11-22). Say who ran what and when: "Before the change, you ran `make test`; it printed 10 PASS lines. After the change, you run `make test` again …". Quiz 4's PASS-count item said only "after its change, `make test` prints 10 PASS lines", and the author noted that it presumes the model reran `make`. A distractor that is right only if an unstated step was skipped (a stale build, a test not rerun) must be ruled out by the stem.
 - **No "all of the above" / "none of the above"** unless the user asks for it.
 - **Code in stems must compile** (or its non-compilation must be the point of the question) — a whole program as printed, a fragment once a harness adds the standard includes and, for bare statements, wraps them in a function.
+- **At most 12 lines of stem code** (author, 2026-11-02, Quiz 3 item 3 had 34). Count the lines of every `\begin{code}` block in the gate. Use a fragment (no includes, no `main`) and `struct` in place of `class` + `public:` to fit.
+- **One statement per line in stem code** (author, 2026-11-22). No line holds two `;`-terminated statements, and the body of `if`, `for`, `while`, `try` and `catch` goes on its own line: write `if (c)` and then the statement on the next line, never `if (c) stmt;` or `try { a; b; }`. The code must not be dense either (author, 2026-11-22): every member of a `struct` or class, and every statement of a function, constructor or lambda body, goes on its own line, even when there is only one. Write `struct Field {`, then `    std::shared_ptr<const Grid> grid;`, then `};`, never `struct Field { std::shared_ptr<const Grid> grid; };`; write `virtual double f(double x) {`, then `    return x;`, then `}`, never `virtual double f(double x) { return x; }`. A brace initializer is a value, not a body, and stays on one line (`Field a{g};`, `std::vector<int> a{3, 4};`). For the 12-line cap, such an expanded construct may count as the one line it would otherwise be (author: "You can count the single line as one line rather than 3 if need to"). Do not join statements to meet the cap: make the fragment smaller. Every generator and regenerator prompt must carry this rule.
 - **Key the rule, never the observed output.** A program that was run once was run on *one* platform, compiler, and optimization level. What is portable is what the standard says; what is not portable is the printed value, the failure mode (crash vs. junk vs. silent success), the exit code, the sanitizer message, and which diagnostics fire and how they are worded. Plain `char` signedness, `sizeof(long)`, and endianness are implementation-defined and differ across the machines your students actually own.
 
     The safe framings: *"what is guaranteed?"*, *"is this defined?"*, *"which of these is safe?"* — answers that hold everywhere. The unsafe framing is *"what does this print?"* when the answer is undefined, since it has no portable answer at all. Where an item genuinely needs an observed result, **pin the toolchain in the stem** ("compiled with g++ 13 on x86-64 Linux, no optimization") and accept that it tests that configuration only.
@@ -234,7 +246,9 @@ Handed a placeholder instead of a quiz, the key-blind reviewer refused and said 
 
 3. **Transcribe the files verbatim**, then run the **deterministic gate before anything else**: parse `quiz.md` with `cpp_labs/quiz_parse.py` (it reads the `*` into each item's `key`) and compile every code block with the engine's own `g++ -std=c++20` — whole programs as printed; fragments with the standard includes prepended and bare statements wrapped in a function. It costs about a second and it is the only check in the pipeline that cannot be wrong. Then check `quiz.md` yourself: exactly one `*` per item, on a choice line; no tier labels, no answer list; point value printed on every stem. Write `quiz_blind.md` beside it — the same text with the `*` removed — for the key-blind reviewer.
 
-    A stem that does not compile is a blocking finding **unless non-compilation is the item's key** — Quiz 1's item 5 is keyed to "rejected at compile time", and the gate must not be allowed to regenerate it.
+    A stem that does not compile is a blocking finding **unless non-compilation is the item's key** — Quiz 1's item 5 is keyed to "rejected at compile time", and the gate must not be allowed to regenerate it. For such an item, confirm that the compiler's error is on the line the key names, under two compilers (g++ and clang).
+
+    **Run the items whose key is a printed value**, and compare the output with the key. Then check by script every rule the course profile fixes: the line count of each code block, one statement per line, the code split, the banned constructs (grep for them), and the key-letter spread. A composition shortfall (code split, agentic share) is a repair reason like any other: replace the cheapest items that cause it, and say so in `replacements.json`. A one-line `struct` declaration or a one-statement lambda trips a naive statements-per-line count; read those by eye before flagging them.
 
 4. **Source check** → `source_check.md` **and `verdicts.json`**. Each item's `Source` entry in `key.md` must be a real path or URL plus the section it came from — `cpp_labs/array_pointer/topics/ptr_decay.topic.yaml § "the off-the-end pointer"`, not `array_pointer`. The agent reads `key.md` and opens every cited source.
 
@@ -257,6 +271,8 @@ Handed a placeholder instead of a quiz, the key-blind reviewer refused and said 
     This is what the old cross-batch selection sheet was for, and it does the job better: a batch reviewer could never see past its own ten items.
 
 7. **Decide the round.** Collect the blocking set: gate failures, `UNSUPPORTED` / `NO SOURCE` verdicts, `platform_dependent` items, untaught terms, reviewer/key disagreements, `AMBIGUOUS` flags, `STANDALONE` no, `example_recall` items, and duplicate pairs above the confidence bar. If it is empty, the loop has converged. Otherwise regenerate **only those items** and start the next round — see **The verification loop** below.
+
+    **Read the reviewer's suggested fixes too, not only its table.** On Quiz 4 (second set, round 2) the table showed no `AMBIGUOUS` item, but the prose noted that item 12's key ("a `std::unique_ptr<Grid>` can own a `UniformGrid`") needed a virtual destructor in `Grid`, and that item 19's "`u[i]` does not check `i`" is false under debug or hardened library modes. Both are cases of a strong student defending a second option. Fix such a point with the smallest wording edit, then run one more round over those items only: an item edited after its review is unreviewed.
 
     Report the blocking set in chat every round, and end with the **file manifest** — every file created or modified, by full path, and the words "no files created or modified" when a round produced none.
 
@@ -522,3 +538,8 @@ checker.
 | Re-running generation on round 2 | Pass `preAuthoredPaths`; rounds 2+ re-check the quiz that already exists |
 | Regenerating the item whose key *is* "rejected at compile time" | The gate must exempt items keyed to non-compilation |
 | An item answerable only by someone who remembers the demo | Print in the item every fact and line the answer needs; test the rule, not the example |
+| A code block on 21 of 22 items | Follow the profile's code split; a 30-minute paper quiz cannot afford reading that much code. Replace the cheapest items with no-code items |
+| Banning practice-quiz items by default | The profile allows them up to about half the quiz when their difficulty matches. Do not add a reuse ban the author never asked for |
+| A repeated value whose second reason is "less good" rather than false | Exactly one reason is true; the others are false |
+| A scenario that leaves a step to be presumed ("make test prints 10 PASS lines") | Name who ran what and when: "After the change, you run `make test` again" |
+| Converging on an empty table while the reviewer's prose names a defensible second option | Make the wording fix and re-check those items in one more round |

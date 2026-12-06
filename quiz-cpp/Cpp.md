@@ -8,7 +8,26 @@ Modern C++: classes, functions, pointers and memory, concurrency, data structure
 
 ## Fixed composition — every quiz, without exception
 
-**22 items, 15 minutes**, pen and paper, closed computer, five-choice multiple choice.
+**22 items, 30 minutes**, pen and paper, closed computer, five-choice multiple choice (author, 2026-11-22: was 15 minutes).
+
+**Code split (author, 2026-11-22):** at most about half the items (about 11) carry a code block (at most 12 lines, one statement per line). The other half have no code, or 1-3 lines of code, in the style of the flash cards in `cpp_demos/interactives/<name>/<name>.html`, which carry no code. Count the split in the gate. In practice the 3 L3 and 5 L2 items carry code, plus about 3 L1 items; the other 11 L1 items are no-code or 1-3-line items. A no-code item states the exact C++ types and the situation in words: "A `std::vector<double> v` holds 8 elements and has capacity 8. You take `auto it = v.begin();`, then call `v.push_back(1.0);` once. Which statement about `it` is correct?"
+
+**Reuse (author, 2026-11-22):** up to about half the quiz (soft limit) may be practice-quiz items (`quizzes/study-module-NN/`), as they are or lightly modified. Reuse rewards the students who worked the practice quizzes. Two conditions apply:
+
+1. The item's difficulty matches this quiz's. The practice quizzes were built "moderate", and they were not built under the assessment rules. For an easy quiz, take only items that are L1 in that practice quiz's `key.md` and whose `expected_pass` in its `analysis.md` table is at least 0.80. Tell the generators they may read those two files for this purpose.
+2. A reused item passes every check like a new one, and is rewritten where it breaks a rule of this profile (bans, code layout, standalone, plain English). Its `Source` cell names it: `practice: study-module-NN item K (expected_pass X)`.
+
+Stems and code of earlier graded quizzes may also be reused when the item tests this quiz's modules. Another set of the SAME quiz is still not reused (SKILL.md).
+
+## Content rules — every quiz
+
+- **Test C++, not computational science** (author, Quiz 4). Every item tests a C++ language or standard-library rule, or a rule for working with AI-written C++ code. The numerical setting of a module (grids, fields, sparse matrices, derivatives, Newton's method, integrators) appears only as scenery. Never ask about numerical error, order of accuracy, convergence, step sizes, a quadrature rule, or the mathematics of a method.
+- **Banned constructs** (author, 2026-11-22, on the Quiz 4 worksheet: "'move' is more advanced. Should not be part of the quiz." / "The && argument should not be part of the quiz."):
+    - no `std::move` in a stem or a choice;
+    - no `&&` types (rvalue references), as a parameter, a variable or a constructor;
+    - no move semantics at all: no move constructor, no move assignment, no `std::exchange` used for a move, no question on the moved-from state or on a type being move-only.
+- **No item on the `const`-member rule** (author, 2026-11-22): do not test that a member function must be declared `const` to be called on a `const` object or through a `const` reference. Other `const` items, such as writing through `std::shared_ptr<const T>`, are not covered by this ban.
+- Pass these rules to every generator and regenerator, tell the source checker to report a breach as an `untaught_terms` entry so that it blocks, and grep the quiz for `std::move`, `&&` and `exchange` in the gate.
 
 **Three difficulty tiers, weighted:**
 
@@ -22,11 +41,11 @@ Modern C++: classes, functions, pointers and memory, concurrency, data structure
 
 Generate the tiers in the stated proportion and **label each item's tier** in the instructor key, since the weights depend on it.
 
-**Print the point value on every stem of `quiz.md`** — `1. (3 points) …` — and state the total and the full-credit threshold in the header. Students need the weights to budget 15 minutes rationally, and printing them is safe *because* the allowance is point-based: skipping an L3 item consumes the entire grace, so the weights create no skip-the-hard-ones strategy. **Never print the tier label** (`L1`/`L2`/`L3`) in `quiz.md` — it adds nothing the point value doesn't and invites "L3 = skip it". Tier labels stay in `key.md`.
+**Print the point value on every stem of `quiz.md`** — `1. (3 points) …` — and state the total and the full-credit threshold in the header. Students need the weights to budget 30 minutes rationally, and printing them is safe *because* the allowance is point-based: skipping an L3 item consumes the entire grace, so the weights create no skip-the-hard-ones strategy. **Never print the tier label** (`L1`/`L2`/`L3`) in `quiz.md` — it adds nothing the point value doesn't and invites "L3 = skip it". Tier labels stay in `key.md`.
 
 ## Difficulty: err hard
 
-**Unless the author names a difficulty for this quiz** — "medium", say — in which case that request wins: it is passed as the pipeline's `difficulty` argument, which every generator and regenerator receives. Otherwise: a quiz that proves too hard is curved upward afterwards; one that proves too easy cannot be curved down. The correction is one-directional, so pitch high. This is also why L3 items are affordable — a missed trace costs the grace, not the grade.
+**Unless the author names a difficulty for this quiz** — "medium", say — in which case that request wins: it is passed as the pipeline's `difficulty` argument, which every generator and regenerator receives. Quizzes 3 and 4 were built "easy" at the author's request. For an easy quiz, write choices as "value, because reason" (SKILL.md, "The form of the choices"); for a harder one, repeat a value under different reasons, or give bare values, above all in L3 traces. Otherwise: a quiz that proves too hard is curved upward afterwards; one that proves too easy cannot be curved down. The correction is one-directional, so pitch high. This is also why L3 items are affordable — a missed trace costs the grace, not the grade.
 
 ## Scope
 
