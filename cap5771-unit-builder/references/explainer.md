@@ -35,6 +35,9 @@ Models:
     - Sections that get no line: summary sections ("Back to the question"), schematic figures with no data, invented single points, and tables of constants (Grubbs' critical values).
     - A variant of a dataset that the Data page describes inside another table (the added baskets, the 1,000 holdout draws) links to that table.
     - Check: `python3 build/check_static_data_links.py --module module-NN`.
+- **Accessibility** (2026-12-06). `add_datarefs` also installs a small script, `SCROLL_JS`, which gives each box that scrolls sideways at the current width `tabindex="0"`, `role="region"` (except on a `<table>`) and a label from its figure caption or section heading (WCAG 2.1.1). A builder that does not call `add_datarefs` must install it another way.
+    - Text on a colored background needs a contrast of 4.5:1, in light and in dark mode. Two cases failed: white text on the dark-mode accent of a pressed button (use `color: var(--surface)`), and `var(--int)` or `var(--ref)` text on its soft background in light mode (use a darker shade in a `prefers-color-scheme: light` rule).
+    - Check: `/opt/miniconda3/bin/python build/check_axe_explainers.py [name.html ...]`: axe-core, WCAG 2.2 A/AA, light and dark, 1600 and 390 px. 0 violations.
 - The color key carries `data-note-block`, so that the html-notes layer can attach a note to it.
 - Run the source check on it (`verification.md` §3) and the browser checks at desktop and 390 px.
 - Multiple explainers per unit are allowed, for example one per lesson, each on its own question (unit 2 has two: "What does one big customer do to the data?" and "How much of the weather data can we throw away?"). List all of them in `unit.yaml`.
