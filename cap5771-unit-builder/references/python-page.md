@@ -44,6 +44,44 @@ Each unit can have a Python page, where students run the unit's computations and
 - **No arithmetic in the browser.** Python computes every value that the page shows, for every combination of control settings. `build/python/pywidget.py` writes them to `data/pywidgets/<unit>/<id>.json`. The script `assets/js/pywidget.js` only looks the values up.
 - **Check each value against the notes.** For example, the notes give correlation 0 for y = x² over x = −3…3. The demonstration must show the same value.
 
+## Scatter plot with groups (2026-12-07)
+
+A clustering demonstration shows each point's cluster. Give `scatter` an expression for the labels:
+
+```python
+figure=scatter("(Z[:, 0], Z[:, 1])", xlabel="visits (z-score)", ylabel="basket (z-score)",
+               groups="km.labels_ + 1", key="cluster {}",
+               centers="(km.cluster_centers_[:, 0], km.cluster_centers_[:, 1])", center_name="centroid")
+```
+
+- **`groups`:** one label per point. Each label gets a color and a marker shape, the same in every case, so color is never the only cue (WCAG 1.4.1). Labels that are all numbers are sorted as numbers. Other labels keep the order in which they first appear.
+- **`key`:** the text of each label in the key under the plot, as `key.format(label)`. The key lists only the groups of the case shown.
+- **`noise`:** the label of points that belong to no cluster, for example `noise=-1` for DBSCAN. These points are hollow gray circles, and the key calls them "noise".
+- **`centers`:** an expression that gives `(xs, ys)`, drawn as crosses and named `center_name` in the key. A case with no centers (empty lists) has no crosses and no key entry.
+- **At most 8 groups** over all the cases, without noise. `widget()` stops with an error for more. Number the labels the same way in every case, for example `labels_ + 1` for K-means, and DBSCAN's labels + 1 with noise kept at −1.
+- **Same labels, same color:** K-means numbers its clusters at random. If the cluster of a segment must keep its color as the control changes, relabel the clusters in the code, for example by the smallest point index in each cluster.
+- **Colors:** each of the 8 colors has a contrast of at least 3:1 with the widget background, in light and dark mode (WCAG 1.4.11).
+- **Check:** `check_pywidgets.py` compares the group of every marker, the number of crosses and the text of the key with the JSON.
+- A scatter without `groups` and `centers` gives the same JSON as before, so the earlier pages did not change.
+
+## Links to the interactives (author, 2026-12-07)
+
+A Python page links to each step of the unit's interactives that shows the idea of the code. It does not repeat the interactive. Put an empty div right after the code cell for that idea:
+
+```markdown
+::: {.interactive name="kmeans_steps" step="kpp"}
+:::
+```
+
+- **`name`:** the interactive's file name, without `.html`.
+- **`step`:** optional. A key of the interactive's `STEPS` table. The build finds the dataset `ds` from the step; give `ds` only to choose between two datasets that have the same step key.
+- **Other attributes:** options of the interactive's URL hash, for example `f="C3"` or `m="ward"`. Each must be an option of the interactive, with one of its values.
+- **Rendered line:** "See it step by step: *Where do the centroids go?*, step “K-means++” (First centroid: C3) ↗ (opens in a new tab)". Without a step: "See it in the interactive: …". The title comes from `data/interactives.yaml`. The step label, and the label and value of each option that the link sets, come from the interactive's `STEPS` table, so two links to one step read differently: "step “Merge” (Cluster proximity: Single link)" and "(Cluster proximity: Complete link)". The link opens a new tab.
+- **Build:** `gotcha.lua` writes a mark, and `pybuild.interactive_link()` turns it into `{{< pyinteractive >}}`. The build stops if the interactive is not in `data/interactives.yaml`, is planned, has no file, or has no such step, option or value.
+- **Notebook:** the zip's notebook gets no link line, as it has no demonstrations.
+- **Check:** `build/python/check_interactive_links.py [check-build folder] [--break]` checks every line of the check build against the interactives and the `.qmd` files.
+- **Placement:** use the step's `notes:` anchor in the interactive to find the notes heading, and the Python section that covers that heading. One line for each step; a second line for the same step only for another option that shows another case (for example the poor start of `km`).
+
 ## Before you propose a demonstration
 
 - Do not add a demonstration that the course already has. For example, the Minkowski r slider is in the Module 2 explainer, and the nearest customer is in `nearest.html`.

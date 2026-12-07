@@ -118,6 +118,38 @@ Each unit can have a Python page, built from one Quarto source. The page holds "
 - The author locked five design rules, D1 to D5: coverage, controls, placement and form, the rail, and the pilots. Read them in `references/python-page.md` before you propose, build or change a demonstration.
 - Propose the list of demonstrations to the author before you build them.
 
+## The module page (decided 2026-12-07)
+
+The module page (`content/modules/module-NN/_index.md`) lists the units, and the lessons of each unit. Modules 2, 3 and 4 follow these rules.
+
+1. **Every `## ` heading is a unit heading.** `layouts/modules/list.html` puts each unit, from its heading to the next one, in one box, with a thin rule above each lesson. A unit heading is 24 px, between the page title and the body text. Do not add another `## ` heading to a module page.
+2. **The unit's links come first.** The line `**Unit page:** … · **Course notes:** …` follows the unit heading directly, before the first lesson, because it covers both lessons.
+3. **Each lesson has a "Notes:" line**, right under the lesson line:
+
+    ```markdown
+    {{< lessonnotes "/modules/module-04/k-means/notes" "Choosing the initial centroids" "Bisecting K-means" >}}
+    ```
+
+    - List the notes sections that the lesson covers, in the order of the notes. Split the sections by the lesson's `topic` and the text under the lesson.
+    - Leave out "The running example", "Questions people ask" and "Take it further".
+    - The build fails if a title is not a heading of the notes page.
+4. **Every item of a lesson card links its key term, in bold, to the notes section that explains it** (author: "If the label is important enough to state, there should be a link"). Each item names an idea, so no item is left plain. The page colors the first bold term of a list item blue, so a bold term without a link looks broken, and an item without one looks less important. If the term is not the first words of the item, bold the phrase where it stands ("How to handle **missing values**").
+
+    ```markdown
+    - **{{< noteslink "/modules/module-04/k-means/notes" "Where K-means fails" >}}The clusters:{{< /noteslink >}}** globular or …
+    ```
+
+    - The second argument is the title of any heading of that page (`##`, `###`), with a straight apostrophe. The build fails if it is not a heading.
+    - A label with two ideas gets two links inside the bold: `**{{< noteslink … >}}Discretization{{< /noteslink >}} and {{< noteslink … >}}binarization{{< /noteslink >}}**`.
+    - A label may link to another module's notes, for example normalization to Module 2.
+    - Link to where the idea is really taught, even in another unit or module. If that differs from what the module page claims (the page lists an idea for the lesson; the notes put it in "Take it further", or another unit teaches it), add an open question for the author (below); the module page shows it in the red box too.
+5. **Checks:** a check build; `python3 build/check_module_labels.py [--build scratch/checkbuild] [module-NN …]`, which checks the `<ul>` cards inside the unit boxes and fails on an item without a bold link (Modules 1, 5, 6 and 7 still fail, 2026-12-07); a link from each anchor to the built notes page.
+6. **After a new layout or shortcode file**, the author's preview on port 1313 (`hugo server -M`) must be restarted, or it shows the shortcode call as text.
+
+## Open questions for the author (decided 2026-12-07)
+
+Put every question that is still open into `course_site/data/open_questions.yaml`, with your recommendation (`q`, `rec`), under `all` or under the page's content path (`modules/module-04/k-means/python.md`). `layouts/_partials/open-questions.html` shows them in a red box at the top of the Python page or the module page (key `modules/module-NN/_index.md`; `all` applies to Python pages only), only in `hugo server`, so students never see them. Remove an entry when the author decides it. A question asked only in a reply is easily forgotten.
+
 ## Pages with the author's notes layer
 
 The author annotates pages with the `html-notes` skill. A page then has three marked blocks (`<!-- html-notes:…:begin -->` … `end -->`) and a `<page>.notes.js` file beside it, which holds the author's notes. Since 2026-12, many decks, explainers and interactives in `course_site/static/` have one.
@@ -153,7 +185,7 @@ Each step ends at a gate. Do not start the next step until the gate is passed.
 | 6 | Interactives (`static/interactives/<name>.html`) | written directly; see `references/interactive.md` | browser check at 16:9 and 390 px, served from an empty folder; axe-core 0 violations; Data page links checked |
 | 6b | Second source check | a fresh `sonnet` agent: explainer, interactive text, slides, quiz (`verification.md` §3c) | findings confirmed and fixed |
 | 7 | Practice quiz | a page under the site; set `materials.practice`. After the last unit: the module quiz, `module-NN/practice.md` | build clean; the link resolves |
-| 8 | Module page | links to the parts above. The Materials page lists the unit by itself, from `unit.yaml` | build clean |
+| 8 | Module page | links to the parts above, by the rules in "The module page" below. The Materials page lists the unit by itself, from `unit.yaml` | build clean; `check_module_labels.py` clean |
 
 After step 8: report to the author with the verification results (`references/verification.md`). Then update `JOURNAL.md` and `SNAPSHOT.md` together, and write a handoff if the session ends.
 
@@ -171,6 +203,9 @@ After step 8: report to the author with the verification results (`references/ve
 | Defects in the staged textbook, and the form the notes use | `references/textbook-defects.md` |
 | Gap check prompt (textbook against notes) | `references/verification.md` §3b |
 | Check build | `cd course_site && hugo --noBuildLock -d scratch/checkbuild` |
+| Module page: lesson links, label links | `lessonnotes`, `noteslink` shortcodes; `python3 build/check_module_labels.py` ("The module page") |
+| Python page: link to a step of an interactive | `::: {.interactive name="…" step="…"}` in the `.qmd`; `build/python/check_interactive_links.py` (`references/python-page.md`) |
+| Open questions for the author | `course_site/data/open_questions.yaml` (red box on the Python page, preview only) |
 | Browser preview | `hugo server -p 1314 ...` — never port 1313 (the author's preview) |
 | Install the magnifier and the shortcut switch | `python3 interactives/add_lens.py <name>` (from the workspace folder) |
 | Data page links of explainers and interactives | `build/data_links.py` (`add_datarefs`); check with `python3 build/check_static_data_links.py [--module module-NN] [--break]` |
@@ -225,6 +260,7 @@ After step 8: report to the author with the verification results (`references/ve
 | A slide shortened a claim of the notes: "age counts 4.2 times as much as income", where the notes say "the largest difference in age … 4.2 times … the largest difference in income" (Module 2, 2026-12-05) | A slide bullet keeps every qualifier that makes the claim true: which objects, which difference, which method. Shorten other words. |
 | A claim about the data that the reader cannot check without finding the table (author, 2026-12-05) | Quote the inputs in the claim, and link the dataset to the module's Data page. |
 | A link to a "Questions people ask" entry used an anchor that does not exist: the entries are bold paragraphs, not headings | Link to `#questions-people-ask` and name the entry in the text, or make the entry a heading. Check every new anchor in the check build. |
+| The unit's "Unit page · Course notes" line came after lesson 1 (Modules 3–7), so lesson 2 seemed to have no links; blue card labels were not links (2026-12-07) | Put the unit line under the unit heading; give each lesson a `lessonnotes` line and each blue label a `noteslink` ("The module page"). |
 | A recompiled deck lost the author's notes layer | Run `add_notes.py` on every regenerated page that had a layer. |
 
 
