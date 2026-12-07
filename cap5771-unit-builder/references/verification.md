@@ -161,3 +161,7 @@ Safari and dark mode were never checked on the pilot. Say so in the report if th
 - the build, the failed-once checks, the browser checks, the prose check;
 - the checks not run;
 - open questions, each with a recommendation first and its reason.
+
+## Accessibility of a whole rail page (2026-12-06)
+
+A rail page shows one panel at a time, and a checker skips the hidden panels. Open the page with `?all` (`…/<unit>/?all`): every panel shows. Run axe or Siteimprove on that view, at 1600 and 390 px, in light and dark mode. The first run of this view found 43 output blocks and tables of the "In Python" blocks that scrolled sideways at 390 px and could not be reached with the keyboard; `rail.js` now fixes them.
