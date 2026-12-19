@@ -1,6 +1,6 @@
-# Format of a review items file (`notes_pdf/<unit>_review.json`)
+# Format of a review items file (`notes_pdf/<unit>_<stamp>_claude-review.json`)
 
-The generator `~/.claude/skills/cap5771-unit-builder/scripts/review_html.py` turns this file into `notes_pdf/<unit>_review.html`, the page that the author reads.
+The generator `~/.claude/skills/cap5771-unit-builder/scripts/review_html.py` turns this file into `notes_pdf/<unit>_<stamp>_claude-review.html`, the page that the author reads.
 
 ```json
 {
@@ -34,7 +34,8 @@ The generator `~/.claude/skills/cap5771-unit-builder/scripts/review_html.py` tur
 }
 ```
 
-- `id`: unit tag and a two-digit number, in line order. It never changes once the author has seen the file.
+- `id`: unit tag and a two-digit number, in line order (`M3U1-07`). It never changes once the author has seen the file. An answer to an author's PDF comment gets an id with H and the comment's number: `M3U1-H07`.
+- `source`: `claude` (a finding of the automated review; the default) or `human` (Claude's answer to one of the author's PDF comments). A `human` item also has `page` (the PDF page) and `comment` (the author's comment, quoted); its `problem` holds Claude's answer.
 - `kind`: 1 to 18 from the checklist (`references/review-checklist.md`); 14 is "other".
 - `quote`: a verbatim substring of the current `notes.md` (the generator checks it). For an insertion, the text just before the new text.
 - `action`: `replace` (the quote becomes `change`), `insert-after` (`change` is inserted after the quote's paragraph), or `question` (a question for the author; `change` holds the question, with the recommended answer first and its reason).

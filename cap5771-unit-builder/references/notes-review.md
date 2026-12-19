@@ -2,20 +2,37 @@
 
 A unit's notes get two reviews, in this order (author's decision, 2026-12-19):
 
-1. **An automated review by Claude** (section "The automated review" below). Its result is an HTML review page, `notes_pdf/<unit>_review.html`: one item per problem, each with an "Accept" checkbox, and the author's `html-notes` layer for comments.
+1. **An automated review by Claude** (section "The automated review" below). Its result is an HTML review page, `notes_pdf/<stem>_claude-review.html`, one page per version of the notes: one item per problem, each with an "Accept" checkbox, and the author's `html-notes` layer for comments.
 2. **The author's own reading.** The author reads the notes and the review page. The author's own comments come in one of two forms:
-    - **An annotated PDF** in `notes_pdf/`, printed from the notes page of the site. Save each new print with the unit and the date in its name, `notes_pdf/<unit>_YYYY-MM-DD.pdf` (for example `decision_trees_2026-12-19.pdf`), so that it never replaces an annotated print. The first three prints keep their browser names ("Course notes_ <unit> – CAP5771 — Introduction to Data Mining.pdf"). Commit each annotated PDF in the workspace before you apply its comments. Follow "The steps" below.
-    - **Comments in Marked 3** on a Markdown file, usually the review file `notes_pdf/<unit>.md` itself.
+    - **An annotated PDF** in `notes_pdf/`, printed from the notes page of the site and saved as `notes_pdf/<stem>_human-review.pdf` (see "File names" below). Follow "The steps" below.
+    - **Comments on the review page,** with the notes layer, on any item.
+
+Claude's answers to the author's PDF comments are added to the same page, as items with `source: "human"` (author's decision, 2026-12-19). The author decides on them with the same checkboxes. No answers `.md` file is written any more: `notes.md` is the only Markdown file of a review. The answers files of the first three reviews (`*_human-review_answers.md`) and comments in Marked 3 belong to the old process.
 
 Why both: in a trial on three units (2026-12-19, `notes_pdf/review_trial/RESULTS_2026-12-19_11h12mEST.md`), automated reviewers found about half of the author's 124 comments (48 % without examples in the checklist, 54 % with them, 60 % for two reviewers together). They also found about 27 real problems per unit that the author had not marked, with 1 wrong finding in 231, and two errors of fact. They missed most "why?" questions, statements that are correct but imprecise, word-level wording and weak examples.
 
-The PDF procedure was used on three units (2026-12-15 to 2026-12-18): Module 2 unit 1 (49 comments), Module 2 unit 2 (68) and Module 3 unit 1 (35). The review files of these units are the models: `notes_pdf/data_types_quality_similarity.md`, `notes_pdf/data_preprocessing.md`, `notes_pdf/decision_trees.md`. Read the newest one before you start.
+The PDF procedure was used on three units (2026-12-15 to 2026-12-18): Module 2 unit 1 (49 comments), Module 2 unit 2 (68) and Module 3 unit 1 (35). The review files of these units are the models: `notes_pdf/data_types_quality_similarity_2026-12-05_13h48mEST_human-review_answers.md`, `notes_pdf/data_preprocessing_2026-12-05_13h12mEST_human-review_answers.md`, `notes_pdf/decision_trees_2026-12-05_13h12mEST_human-review_answers.md`. Read the newest one before you start.
 
 ## The automated review
 
 Do it before the author reads the notes.
 
-**Rounds.** Each automated review of a unit is a new round with its own files. Round 1 is `notes_pdf/<unit>_review.json`; round 2 is `notes_pdf/<unit>_review2.json`, round 3 `<unit>_review3.json`, and so on. The page, the decisions file and the notes file take the same name: `<unit>_review2.html`, `<unit>_review2.decisions.js`, `<unit>_review2.notes.js`. Never write a new review into the file of an earlier round: the author's choices and notes belong to its item ids. Rebuild a round's page only to fix its display or to add items with new ids; the generator stops if a saved decision names an item that is no longer in the items file.
+**File names.** Every file of a review starts with the same stem, `<unit>_<stamp>`. `<unit>` is the unit's folder name with each hyphen replaced by an underscore (`decision-trees` gives `decision_trees`). `<stamp>` is the commit time of the version of `notes.md` that the review is about, in the format `YYYY-MM-DD_HHhMMmEST`:
+
+```bash
+TZ=America/New_York git -C course_site log -1 --date=format-local:'%Y-%m-%d_%Hh%MmEST' --format=%cd -- content/modules/module-NN/<unit-folder>/notes.md
+```
+
+Commit the notes before a review, so that the stamp names the version. The files of one version:
+
+| File | What it is |
+|---|---|
+| `<stem>_human-review.pdf` | the author's print of that version, with the author's comments |
+| `<stem>_claude-review.json` | the items: Claude's findings, then Claude's answers to the PDF comments (`source: "human"`) |
+| `<stem>_claude-review.html` | the review page |
+| `<stem>_claude-review.decisions.js`, `<stem>_claude-review.notes.js` | the author's choices and notes on the page |
+
+For example, `decision_trees_2026-12-19_12h19mEST_human-review.pdf` and `decision_trees_2026-12-19_12h19mEST_claude-review.html` concern the notes of commit `d48612b`. A new version of the notes gets a new stamp, so a later review never writes into the files of an earlier one. The author's choices and notes belong to the item ids of their page: rebuild a page only to fix its display or to add items with new ids. The generator stops if a saved decision names an item that is no longer in the items file. Commit each annotated PDF in the workspace before you apply its comments.
 
 The files are in the skill: the checklist with examples `references/review-checklist.md`, the items format `references/review-items.md`, and the generator `scripts/review_html.py`.
 
@@ -25,21 +42,21 @@ The files are in the skill: the checklist with examples `references/review-check
     - `references/review-checklist.md`, `references/review-items.md`, and the standing decisions (section "Decisions that carry over to every review" below);
     - the numbers script to write, `build/module-NN/unitK_auto_review_numbers.py`, which imports the unit's data module (`unit_numbers.py`, or `unit1_data.py` in Module 2 unit 1; look in `build/module-NN/README.md`).
 
-    It writes `notes_pdf/<unit>_review.json`. A second reviewer, merged into the same file, raised recall by 6 points in the trial; use one when the author asks for a deeper review.
+    It writes `notes_pdf/<stem>_claude-review.json`. A second reviewer, merged into the same file, raised recall by 6 points in the trial; use one when the author asks for a deeper review.
 3. **Check the items** with a second fresh agent: recompute each number from the script, drop wrong items, and set `verdict` (valid or doubtful). The generator checks that every quote is verbatim in the notes.
 4. **Build the page:**
 
     ```bash
-    uv run --no-project --with markdown python ~/.claude/skills/cap5771-unit-builder/scripts/review_html.py notes_pdf/<unit>_review.json
+    uv run --no-project --with markdown python ~/.claude/skills/cap5771-unit-builder/scripts/review_html.py notes_pdf/<stem>_claude-review.json
     ```
 
-    It writes `notes_pdf/<unit>_review.html` and adds the `html-notes` layer (it keeps an existing `<unit>_review.notes.js`). The math uses the site's local KaTeX. Open the page in a browser at 1440 px and 390 px before you give it to the author.
-5. **The author decides.** A checked item will be applied. Valid items start checked; doubtful items and questions start unchecked. In Chrome, the author clicks "Connect folder" once; every change is then saved to `notes_pdf/<unit>_review.decisions.js` (and kept in the browser's localStorage). The author comments on an item with a note.
+    It writes `notes_pdf/<stem>_claude-review.html` and adds the `html-notes` layer (it keeps an existing `<stem>_claude-review.notes.js`). The math uses the site's local KaTeX. Open the page in a browser at 1440 px and 390 px before you give it to the author.
+5. **The author decides.** A checked item will be applied. Valid items start checked; doubtful items and questions start unchecked. In Chrome, the author clicks "Connect folder" once; every change is then saved to `notes_pdf/<stem>_claude-review.decisions.js` (and kept in the browser's localStorage). The author comments on an item with a note.
 6. **Read the decisions and the notes:**
 
     ```bash
-    python3 ~/.claude/skills/cap5771-unit-builder/scripts/review_html.py --decisions notes_pdf/<unit>_review.json
-    python3 ~/.claude/skills/html-notes/scripts/resolve_notes.py notes_pdf/<unit>_review.html list --all
+    python3 ~/.claude/skills/cap5771-unit-builder/scripts/review_html.py --decisions notes_pdf/<stem>_claude-review.json
+    python3 ~/.claude/skills/html-notes/scripts/resolve_notes.py notes_pdf/<stem>_claude-review.html list --all
     ```
 
     A note on an item overrides its proposal. If there is no decisions file, ask the author whether the defaults apply; do not assume it.
@@ -56,7 +73,7 @@ Do them in this order. Steps 1 to 5 change no file of the site. The author appro
     for f in notes_pdf/*.pdf; do echo "$f: $(uv run -q --no-project --with pymupdf python ~/.claude/skills/cap5771-unit-builder/scripts/pdf_comments.py "$f" | tail -1)"; done
     ```
 
-    A PDF to review has 1 or more items and no review file yet. Many PDFs in the folder are prints with no marks ("0 items"). If the PDF that the author names has 0 items, or no PDF is left to review, stop and tell the author. Do not review an unmarked print. If more than one PDF is left, ask the author which one is next.
+    A PDF to review, `<stem>_human-review.pdf`, has 1 or more items, and its comments are not yet items (`source: "human"`) of `<stem>_claude-review.json`. Many PDFs in the folder are prints with no marks ("0 items"). If the PDF that the author names has 0 items, or no PDF is left to review, stop and tell the author. Do not review an unmarked print. If more than one PDF is left, ask the author which one is next.
 1. **Read the comments.**
     - PDF: run the bundled script. It lists every mark in page order, numbered from 1, with the text under the mark and the comment. Its last line gives the count by kind, and the number of marks without a comment.
 
@@ -65,13 +82,13 @@ Do them in this order. Steps 1 to 5 change no file of the site. The author appro
         ```
 
     - Marked: read the CriticMarkup in the file (`{==…==}{>>Gordon: …<<}`) and the `readingMode.highlights` of every state plist for that path. How Marked stores comments, and how to recover lost ones: `~/.claude/memory/tools/marked.md`. Read both before you change the file.
-2. **Find each comment in the notes.** The PDF's file name "Course notes_ <unit> – …" comes from the title "Course notes: <unit>" of the unit's `notes.md`. Find the file with `grep -l '^title: "Course notes: <unit>"' course_site/content/*/*/*/notes.md` (this also finds supplements). Search its `notes.md` for the marked text, and record the line number. The PDF shows rendered text: math, links and bold are not in Markdown form, and `pdftotext` keeps "fi" and "fl" as ligatures. If a search fails, search for a shorter part of the text.
+2. **Find each comment in the notes.** The PDF's name starts with `<unit>`; the unit's folder is that name with each underscore replaced by a hyphen, `course_site/content/modules/module-NN/<unit-folder>/` (or `content/supplements/` for a supplement). Search its `notes.md` for the marked text, and record the line number. The PDF shows rendered text: math, links and bold are not in Markdown form, and `pdftotext` keeps "fi" and "fl" as ligatures. If a search fails, search for a shorter part of the text.
 3. **Read what the unit already has.** Before you propose a new figure, a new stage or new cards, find out whether the unit's interactive, explainer or Python page already shows it. An interactive keeps its state in the address, so a link can open one step with its options: `{{< interactive "tree_splits" "mode=explore&ds=points&step=bound&set=checker" >}}plot{{< /interactive >}}`. In Module 3 unit 1, 10 of the 35 comments asked for something that the interactive already did; the notes had never linked to its Explore steps.
 4. **Check the disputed points and compute the numbers.**
     - Check each point that the author disputes against the extracted textbook text (`pdftotext -layout`). Mark text from your own knowledge as "own knowledge".
     - Compute every new number in `build/module-NN/unitK_review_numbers.py`, where NN is the module folder of the notes and K the unit's number in `module-NN/_index.md`. Reuse the data and functions of the module's `unit_numbers.py`. Example: `build/module-03/unit1_review_numbers.py`.
-5. **Write the review file** `notes_pdf/<unit>.md`, with the form below. Write it in plain technical English, and run the format check on it.
-6. **Ask the decisions, one at a time.** Use `AskUserQuestion`, one question for each decision, with the recommended option first and the reason in one or two sentences. After each answer, record it under "The author's answers" with the date. The last question is always the scope (see below).
+5. **Add the answers to the review page.** Each PDF comment becomes an item of `<stem>_claude-review.json` with `source: "human"`, id `<TAG>-H<comment number>`, `page`, `comment`, the `quote` from the notes, the answer in `problem`, and the proposed change, in plain technical English. A decision for the author is an item with `action: "question"`, the recommended answer first with its reason. Rebuild the page; the author's earlier choices and notes stay. (Before 2026-12-19, the answers went into `notes_pdf/<stem>.md` in the form below.)
+6. **The author decides on the page:** checkboxes, and notes on the items. Read the choices and the notes as in step 6 of "The automated review". (Before 2026-12-19, the decisions were asked one at a time with `AskUserQuestion`.)
 7. **Apply the changes,** first to `notes.md`, then to each file made from the notes:
     - the rail panels (`section-NN-*.yaml`) and `vocabulary.yaml`;
     - the slides: change the source YAML, recompile, and restore the notes layer;
@@ -79,7 +96,7 @@ Do them in this order. Steps 1 to 5 change no file of the site. The author appro
     - the Python page, only if its source uses the changed text.
 
     Back up each `.notes.js` file before a rebuild. After it, run `add_notes.py` and confirm that the `.notes.js` files are unchanged (see "Pages with the author's notes layer" in `SKILL.md`).
-8. **Record what was applied** in the review file, under "What was applied (date)": only the differences from the proposals, the derived files changed, and the items still open.
+8. **Record what was applied** in the `JOURNAL.md` entry: the differences from the proposals, the derived files changed, and the items still open. (Before 2026-12-19, this went into the answers file, under "What was applied (date)".)
 9. **Verify** as for any change to a unit (`references/verification.md`):
     - A source check of the new and changed passages only, by a fresh `sonnet` agent. Name the statements from your own knowledge.
     - The Hugo check build, with no error and no warning.
@@ -89,9 +106,9 @@ Do them in this order. Steps 1 to 5 change no file of the site. The author appro
     - A browser check at 1440 px and 390 px: no KaTeX error, no sideways scroll, and no display formula wider than its box. A clipped formula does not make the page scroll, so measure each `.katex-display`. Open each new link to an interactive step and check that it shows the right step and options.
 10. **Close the session:** an entry in `JOURNAL.md`, `SNAPSHOT.md` updated, a handoff, and one commit in each repository that changed. Push only when the author says so.
 
-## The form of the review file
+## The form of the review file (before 2026-12-19)
 
-The file name is the unit's folder name with each hyphen replaced by an underscore: `decision-trees` gives `notes_pdf/decision_trees.md`, and `k-means` gives `notes_pdf/k_means.md`. The parts, in this order:
+The old answers files are `notes_pdf/<stem>_human-review_answers.md`. Their per-comment form (marked text, comment, answer, proposed change, also) is now the form of a `human` item. The parts, in this order:
 
 1. **Title:** "Answers to the comments on the course notes: <unit title>".
 2. **Header list:**

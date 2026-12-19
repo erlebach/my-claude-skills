@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Build the HTML review page of a unit's notes from its items file, or read the author's decisions.
 
-Build:      uv run --no-project --with markdown python review_html.py notes_pdf/<unit>_review.json
-Decisions:  python3 review_html.py --decisions notes_pdf/<unit>_review.json
+Build:      uv run --no-project --with markdown python review_html.py notes_pdf/<unit>_<stamp>_claude-review.json
+Decisions:  python3 review_html.py --decisions notes_pdf/<unit>_<stamp>_claude-review.json
 
-The page is notes_pdf/<unit>_review.html. Each item has an "Accept" checkbox. In Chrome,
+The page is notes_pdf/<unit>_<stamp>_claude-review.html. Each item has an "Accept" checkbox. In Chrome,
 the author connects the folder once; every change is then written to
-notes_pdf/<unit>_review.decisions.js. The browser also keeps a copy in localStorage.
-The build adds the html-notes layer (comments in <unit>_review.notes.js) and keeps
+notes_pdf/<unit>_<stamp>_claude-review.decisions.js. The browser also keeps a copy in localStorage.
+The build adds the html-notes layer (comments in <unit>_<stamp>_claude-review.notes.js) and keeps
 an existing notes file. Format of the items file: notes_pdf/review_items_schema.md.
 """
 import html
@@ -66,18 +66,22 @@ def item_html(it, notes_url):
     link = f'http://localhost:1313{notes_url}#{it.get("anchor", "")}'
     also = f'<div class="also"><b>Also:</b> {md(it["also"])}</div>' if it.get("also") else ""
     runs = ", ".join(it.get("runs", []))
+    human = it.get("source") == "human"
+    yours = (f'<div class="yours"><b>Your comment (PDF page {it.get("page", "?")}):</b> {md(it.get("comment", ""))}</div>'
+             if human else "")
     return f"""
-<section class="item {it.get('verdict', 'valid')} {action}" id="{it['id']}" data-id="{it['id']}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}">
+<section class="item {it.get('verdict', 'valid')} {action}{' human' if human else ''}" id="{it['id']}" data-id="{it['id']}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}">
   <div class="ihead">
     <label class="acc"><input type="checkbox" class="accept" aria-describedby="{it['id']}-t"> Accept</label>
-    <span class="iid" id="{it['id']}-t">{it['id']}</span>
+    <span class="iid" id="{it['id']}-t">{it['id']}</span>{'<span class="badge human">your comment</span>' if human else ''}
     <span class="kind">{it.get('kind', '')}. {html.escape(kind)}</span>
     <span class="badge {it.get('verdict', 'valid')}">{it.get('verdict', 'valid')}</span>
     <span class="conf">confidence: {it.get('confidence', '')}</span>
   </div>
   <div class="loc">Line {it.get('line', '?')} · <a href="{link}" target="_blank" rel="noopener">{html.escape(it.get('section', ''))} ↗</a> <span class="runs">({html.escape(runs)})</span></div>
+  {yours}
   <div class="now"><b>Now:</b><blockquote>{md(it['quote'])}</blockquote></div>
-  <div class="problem"><b>Problem:</b> {md(it.get('problem', ''))}</div>
+  <div class="problem"><b>{'My answer' if human else 'Problem'}:</b> {md(it.get('problem', ''))}</div>
   <div class="change"><b>{label}:</b> {md(it.get('change', ''))}</div>
   {also}
 </section>"""
@@ -112,6 +116,8 @@ h2 { font: 600 1.15rem/1.3 system-ui, sans-serif; margin: 2rem 0 .6rem; padding-
 .badge { padding: 0 .45rem; border-radius: 10px; font-size: 12px; }
 .badge.valid { background: var(--okbg); color: var(--ok); }
 .badge.doubtful { background: var(--warnbg); color: var(--warn); }
+.badge.human { background: var(--qbg); color: var(--q); }
+.yours { background: var(--qbg); border-radius: 6px; padding: .35rem .7rem; margin: .4rem 0; }
 .conf, .runs { color: var(--dim); font-size: 13px; }
 .loc { font: 13px/1.4 system-ui, sans-serif; color: var(--dim); margin: .35rem 0 .2rem; }
 .now blockquote { margin: .2rem 0 .4rem; padding: .3rem .8rem; border-left: 3px solid var(--line); background: #f5f6f8; }
@@ -159,7 +165,7 @@ JS = r"""
   function applyFilter() {
     items.forEach(it => { const on = !!state.decisions[it.dataset.id];
       const show = (filter === 'all' || (filter === 'acc' && on) || (filter === 'rej' && !on) ||
-                    (filter === 'q' && it.classList.contains('question')) || (filter === 'doubt' && it.classList.contains('doubtful')))
+                    (filter === 'q' && it.classList.contains('question')) || (filter === 'human' && it.classList.contains('human')) || (filter === 'doubt' && it.classList.contains('doubtful')))
                    && (!kind || it.dataset.kind === kind);
       it.classList.toggle('hidden', !show); });
     document.querySelectorAll('h2[data-sec]').forEach(h => {
@@ -212,7 +218,7 @@ JS = r"""
 def build(json_path):
     data, root = load(json_path)
     jp = Path(json_path).resolve()
-    stem = jp.stem  # <unit>_review, or <unit>_reviewN for round N
+    stem = jp.stem  # <unit>_<stamp>_claude-review
     saved = jp.with_name(stem + ".decisions.js")
     if saved.exists():
         ids = {it["id"] for it in data["items"]}
@@ -220,7 +226,7 @@ def build(json_path):
         lost = sorted(set(old) - ids)
         if lost:
             sys.exit(f"{saved.name} has decisions for items not in {jp.name}: {lost}. "
-                     "Item ids of a round must not change; write a new review as a new round (<unit>_reviewN.json).")
+                     "Item ids of a round must not change; a new review of a new version gets a new stamp (<unit>_<new stamp>_claude-review.json).")
     out = jp.with_suffix(".html")
     katex = Path("../course_site/static/katex")  # relative to notes_pdf/
     items = data["items"]
@@ -252,6 +258,7 @@ def build(json_path):
   <button data-filter="rej" aria-pressed="false">Not accepted</button>
   <button data-filter="doubt" aria-pressed="false">Doubtful</button>
   <button data-filter="q" aria-pressed="false">Questions</button>
+  <button data-filter="human" aria-pressed="false">Your comments</button>
   <select id="kind" aria-label="Kind of problem"><option value="">All kinds</option>{kind_opts}</select>
   <button id="connect" title="Choose the notes_pdf folder once; then every change is saved to {stem}.decisions.js">Connect folder</button>
   <button id="copy">Copy decisions</button>
