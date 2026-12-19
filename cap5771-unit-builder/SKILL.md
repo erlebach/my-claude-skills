@@ -114,8 +114,9 @@ A reader must be able to check a statement about the running example without sea
 
 Each unit can have a Python page, built from one Quarto source. The page holds "Try it" demonstrations: small widgets placed right after the code that they change.
 
-- The course notes and the notebook have no demonstrations, and the interactives stay separate.
+- The course notes have no demonstrations, and the interactives stay separate. The notebook gets each page demonstration as a live ipywidgets cell (2026-12-08).
 - The author locked five design rules, D1 to D5: coverage, controls, placement and form, the rail, and the pilots. Read them in `references/python-page.md` before you propose, build or change a demonstration.
+- The look and behavior of a new demonstration follow "Design of a Try it demonstration" in `references/python-page.md` (approved 2026-12-08; model: `docs/mockups/try-it-n-init.html`).
 - Propose the list of demonstrations to the author before you build them.
 
 ## The module page (decided 2026-12-07)
@@ -197,7 +198,7 @@ After step 8: report to the author with the verification results (`references/ve
 | Source check prompt, build checks, browser checks, report | `references/verification.md` |
 | Interactive pattern (16:9 stage, modes, magnifier, list entry) | `references/interactive.md` |
 | Explainer pattern | `references/explainer.md` |
-| Python page, "Try it" demonstrations, rules D1–D5 | `references/python-page.md` |
+| Python page, "Try it" demonstrations, rules D1–D5 and the approved design | `references/python-page.md` |
 | Slides: order, figures from the explainers, compile | `references/slides.md` |
 | Hugo behaviours that break templates silently | `references/hugo-gotchas.md` |
 | Defects in the staged textbook, and the form the notes use | `references/textbook-defects.md` |
