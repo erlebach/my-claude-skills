@@ -1,11 +1,46 @@
-# Review of the author's comments on a unit's notes
+# Review of a unit's notes
 
-Use this procedure when the author gives comments on the course notes of a unit. The comments come in one of two forms:
+A unit's notes get two reviews, in this order (author's decision, 2026-12-19):
 
-- **An annotated PDF** in `notes_pdf/`, printed from the notes page of the site: "Course notes_ <unit> – CAP5771 — Introduction to Data Mining.pdf".
-- **Comments in Marked 3** on a Markdown file, usually the review file `notes_pdf/<unit>.md` itself.
+1. **An automated review by Claude** (section "The automated review" below). Its result is an HTML review page, `notes_pdf/<unit>_review.html`: one item per problem, each with an "Accept" checkbox, and the author's `html-notes` layer for comments.
+2. **The author's own reading.** The author reads the notes and the review page. The author's own comments come in one of two forms:
+    - **An annotated PDF** in `notes_pdf/`, printed from the notes page of the site: "Course notes_ <unit> – CAP5771 — Introduction to Data Mining.pdf". Follow "The steps" below.
+    - **Comments in Marked 3** on a Markdown file, usually the review file `notes_pdf/<unit>.md` itself.
 
-The procedure was used on three units (2026-12-15 to 2026-12-18): Module 2 unit 1 (49 comments), Module 2 unit 2 (68) and Module 3 unit 1 (35). The review files of these units are the models: `notes_pdf/data_types_quality_similarity.md`, `notes_pdf/data_preprocessing.md`, `notes_pdf/decision_trees.md`. Read the newest one before you start.
+Why both: in a trial on three units (2026-12-19, `notes_pdf/review_trial/RESULTS_2026-12-19_11h12mEST.md`), automated reviewers found about half of the author's 124 comments (48 % without examples in the checklist, 54 % with them, 60 % for two reviewers together). They also found about 27 real problems per unit that the author had not marked, with 1 wrong finding in 231, and two errors of fact. They missed most "why?" questions, statements that are correct but imprecise, word-level wording and weak examples.
+
+The PDF procedure was used on three units (2026-12-15 to 2026-12-18): Module 2 unit 1 (49 comments), Module 2 unit 2 (68) and Module 3 unit 1 (35). The review files of these units are the models: `notes_pdf/data_types_quality_similarity.md`, `notes_pdf/data_preprocessing.md`, `notes_pdf/decision_trees.md`. Read the newest one before you start.
+
+## The automated review
+
+Do it before the author reads the notes. The files are in the skill: the checklist with examples `references/review-checklist.md`, the items format `references/review-items.md`, and the generator `scripts/review_html.py`.
+
+1. **Record the version.** Commit the notes in `course_site/`, and note the short SHA (`notes_commit`). Line numbers in the review refer to it.
+2. **Review with a fresh agent,** not the one that wrote the notes, on the session's model. Give it:
+    - the notes file, the unit's panels and vocabulary, its interactive, explainers and Python page source, the textbook PDF (`pdftotext -layout`), and the other units' notes (to propose links; exclude this unit's own folder from searches);
+    - `references/review-checklist.md`, `references/review-items.md`, and the standing decisions (section "Decisions that carry over to every review" below);
+    - the numbers script to write, `build/module-NN/unitK_auto_review_numbers.py`, which imports the unit's data module (`unit_numbers.py`, or `unit1_data.py` in Module 2 unit 1; look in `build/module-NN/README.md`).
+
+    It writes `notes_pdf/<unit>_review.json`. A second reviewer, merged into the same file, raised recall by 6 points in the trial; use one when the author asks for a deeper review.
+3. **Check the items** with a second fresh agent: recompute each number from the script, drop wrong items, and set `verdict` (valid or doubtful). The generator checks that every quote is verbatim in the notes.
+4. **Build the page:**
+
+    ```bash
+    uv run --no-project --with markdown python ~/.claude/skills/cap5771-unit-builder/scripts/review_html.py notes_pdf/<unit>_review.json
+    ```
+
+    It writes `notes_pdf/<unit>_review.html` and adds the `html-notes` layer (it keeps an existing `<unit>_review.notes.js`). The math uses the site's local KaTeX. Open the page in a browser at 1440 px and 390 px before you give it to the author.
+5. **The author decides.** A checked item will be applied. Valid items start checked; doubtful items and questions start unchecked. In Chrome, the author clicks "Connect folder" once; every change is then saved to `notes_pdf/<unit>_review.decisions.js` (and kept in the browser's localStorage). The author comments on an item with a note.
+6. **Read the decisions and the notes:**
+
+    ```bash
+    python3 ~/.claude/skills/cap5771-unit-builder/scripts/review_html.py --decisions notes_pdf/<unit>_review.json
+    python3 ~/.claude/skills/html-notes/scripts/resolve_notes.py notes_pdf/<unit>_review.html list --all
+    ```
+
+    A note on an item overrides its proposal. If there is no decisions file, ask the author whether the defaults apply; do not assume it.
+7. **Apply** the accepted items, then follow steps 7 to 10 of "The steps" below (derived files, record, verify, close). Mark each note with `resolve_notes.py … mark <id> fixed|answered|declined "…"`.
+8. **Never renumber items** after the author has opened the page: the decisions are keyed by `id`. To add items, give them new ids and rebuild; the notes layer and the decisions are kept.
 
 ## The steps
 
