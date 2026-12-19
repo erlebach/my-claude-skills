@@ -4,7 +4,7 @@ A unit's notes get two reviews, in this order (author's decision, 2026-12-19):
 
 1. **An automated review by Claude** (section "The automated review" below). Its result is an HTML review page, `notes_pdf/<unit>_review.html`: one item per problem, each with an "Accept" checkbox, and the author's `html-notes` layer for comments.
 2. **The author's own reading.** The author reads the notes and the review page. The author's own comments come in one of two forms:
-    - **An annotated PDF** in `notes_pdf/`, printed from the notes page of the site: "Course notes_ <unit> – CAP5771 — Introduction to Data Mining.pdf". Follow "The steps" below.
+    - **An annotated PDF** in `notes_pdf/`, printed from the notes page of the site. Save each new print with the unit and the date in its name, `notes_pdf/<unit>_YYYY-MM-DD.pdf` (for example `decision_trees_2026-12-19.pdf`), so that it never replaces an annotated print. The first three prints keep their browser names ("Course notes_ <unit> – CAP5771 — Introduction to Data Mining.pdf"). Commit each annotated PDF in the workspace before you apply its comments. Follow "The steps" below.
     - **Comments in Marked 3** on a Markdown file, usually the review file `notes_pdf/<unit>.md` itself.
 
 Why both: in a trial on three units (2026-12-19, `notes_pdf/review_trial/RESULTS_2026-12-19_11h12mEST.md`), automated reviewers found about half of the author's 124 comments (48 % without examples in the checklist, 54 % with them, 60 % for two reviewers together). They also found about 27 real problems per unit that the author had not marked, with 1 wrong finding in 231, and two errors of fact. They missed most "why?" questions, statements that are correct but imprecise, word-level wording and weak examples.
@@ -13,7 +13,11 @@ The PDF procedure was used on three units (2026-12-15 to 2026-12-18): Module 2 u
 
 ## The automated review
 
-Do it before the author reads the notes. The files are in the skill: the checklist with examples `references/review-checklist.md`, the items format `references/review-items.md`, and the generator `scripts/review_html.py`.
+Do it before the author reads the notes.
+
+**Rounds.** Each automated review of a unit is a new round with its own files. Round 1 is `notes_pdf/<unit>_review.json`; round 2 is `notes_pdf/<unit>_review2.json`, round 3 `<unit>_review3.json`, and so on. The page, the decisions file and the notes file take the same name: `<unit>_review2.html`, `<unit>_review2.decisions.js`, `<unit>_review2.notes.js`. Never write a new review into the file of an earlier round: the author's choices and notes belong to its item ids. Rebuild a round's page only to fix its display or to add items with new ids; the generator stops if a saved decision names an item that is no longer in the items file.
+
+The files are in the skill: the checklist with examples `references/review-checklist.md`, the items format `references/review-items.md`, and the generator `scripts/review_html.py`.
 
 1. **Record the version.** Commit the notes in `course_site/`, and note the short SHA (`notes_commit`). Line numbers in the review refer to it.
 2. **Review with a fresh agent,** not the one that wrote the notes, on the session's model. Give it:

@@ -212,7 +212,15 @@ JS = r"""
 def build(json_path):
     data, root = load(json_path)
     jp = Path(json_path).resolve()
-    stem = jp.stem  # <unit>_review
+    stem = jp.stem  # <unit>_review, or <unit>_reviewN for round N
+    saved = jp.with_name(stem + ".decisions.js")
+    if saved.exists():
+        ids = {it["id"] for it in data["items"]}
+        old = json.loads(re.sub(r"^window\.REVIEW_DECISIONS\s*=\s*|;\s*$", "", saved.read_text().strip()))["decisions"]
+        lost = sorted(set(old) - ids)
+        if lost:
+            sys.exit(f"{saved.name} has decisions for items not in {jp.name}: {lost}. "
+                     "Item ids of a round must not change; write a new review as a new round (<unit>_reviewN.json).")
     out = jp.with_suffix(".html")
     katex = Path("../course_site/static/katex")  # relative to notes_pdf/
     items = data["items"]
