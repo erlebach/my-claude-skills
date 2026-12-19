@@ -1,6 +1,6 @@
 ---
 name: cap5771-unit-builder
-description: Use when building or revising a unit or module of the CAP5771 "Introduction to Data Mining" Spring 2027 course site (~/src/2027/cap-f5771-s2027) — goal, takeaway and objectives, vocabulary, course notes, rail page, visual explainer, slides, interactive (including when the author types /design), practice quiz, module page, or the unit's Python page and its "Try it" demonstrations — or when the author asks to "do the next unit", "do Module N", or to repeat the pilot unit's pattern.
+description: Use when building or revising a unit or module of the CAP5771 "Introduction to Data Mining" Spring 2027 course site (~/src/2027/cap-f5771-s2027) — goal, takeaway and objectives, vocabulary, course notes, rail page, visual explainer, slides, interactive (including when the author types /design), practice quiz, module page, or the unit's Python page and its "Try it" demonstrations — or when the author asks to "do the next unit", "do Module N", or to repeat the pilot unit's pattern — or when the author gives comments on a unit's notes (an annotated PDF in notes_pdf/, or Marked comments) or asks to "review the next PDF".
 ---
 
 # CAP5771 unit builder
@@ -89,6 +89,8 @@ The first revision of a finished unit added min–max scaling to Module 2 unit 2
 6. Source check of the new passages only, by a fresh `sonnet` agent, with the prompt of `references/verification.md` §3. Name the statements from your own knowledge.
 7. Check build, anchors, browser at 1440 px and 390 px, slide fit, screenshots of the new slides.
 8. Report: what changed, the parts of the unit that still do not cover the idea (explainer, interactive, quiz), and the check results. Then add an entry to `JOURNAL.md` and update `SNAPSHOT.md`.
+
+**The author's comments on the notes.** A review of an annotated PDF or of Marked comments follows its own procedure, with a review file in `notes_pdf/` and one decision at a time: `references/notes-review.md`.
 
 **A term with two meanings.** If a word means different things in different texts ("normalization": standardization in data mining, min–max scaling in many libraries), say at the second meaning which one the unit uses, and link to the question-and-answer entry that explains both.
 
@@ -216,6 +218,7 @@ After step 8: report to the author with the verification results (`references/ve
 | Check those links against a check build | `python3 build/check_notes_anchors.py` |
 | Round half up in Python | `r()` and `fmt()` in `build/module-04/store_data.py` |
 | Which deck has a lesson | Decks are per unit, and a unit spans two lessons. Find the lesson's unit in `module-NN/_index.md` (`lessons:`), and the deck in that unit's `unit.yaml` (`materials.slides`); the deck's subtitle names its lessons. If the author names a lesson whose deck does not have the topic, say which deck you changed. |
+| The author's comments on the notes (annotated PDF in `notes_pdf/`, or Marked) | `references/notes-review.md`; list the comments with `scripts/pdf_comments.py` |
 | Restore the notes layer after a rebuild | `python3 ~/.claude/skills/html-notes/scripts/add_notes.py <page>` |
 
 ## Required skills

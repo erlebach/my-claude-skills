@@ -1,0 +1,131 @@
+# Review of the author's comments on a unit's notes
+
+Use this procedure when the author gives comments on the course notes of a unit. The comments come in one of two forms:
+
+- **An annotated PDF** in `notes_pdf/`, printed from the notes page of the site: "Course notes_ <unit> – CAP5771 — Introduction to Data Mining.pdf".
+- **Comments in Marked 3** on a Markdown file, usually the review file `notes_pdf/<unit>.md` itself.
+
+The procedure was used on three units (2026-12-15 to 2026-12-18): Module 2 unit 1 (49 comments), Module 2 unit 2 (68) and Module 3 unit 1 (35). The review files of these units are the models: `notes_pdf/data_types_quality_similarity.md`, `notes_pdf/data_preprocessing.md`, `notes_pdf/decision_trees.md`. Read the newest one before you start.
+
+## The steps
+
+Do them in this order. Steps 1 to 5 change no file of the site. The author approves the proposals at step 6.
+
+0. **Find the PDF to review.** List the comments of every PDF in `notes_pdf/`, with the script of step 1:
+
+    ```bash
+    for f in notes_pdf/*.pdf; do echo "$f: $(uv run -q --no-project --with pymupdf python ~/.claude/skills/cap5771-unit-builder/scripts/pdf_comments.py "$f" | tail -1)"; done
+    ```
+
+    A PDF to review has 1 or more items and no review file yet. Many PDFs in the folder are prints with no marks ("0 items"). If the PDF that the author names has 0 items, or no PDF is left to review, stop and tell the author. Do not review an unmarked print. If more than one PDF is left, ask the author which one is next.
+1. **Read the comments.**
+    - PDF: run the bundled script. It lists every mark in page order, numbered from 1, with the text under the mark and the comment. Its last line gives the count by kind, and the number of marks without a comment.
+
+        ```bash
+        uv run --no-project --with pymupdf python ~/.claude/skills/cap5771-unit-builder/scripts/pdf_comments.py "notes_pdf/<file>.pdf"
+        ```
+
+    - Marked: read the CriticMarkup in the file (`{==…==}{>>Gordon: …<<}`) and the `readingMode.highlights` of every state plist for that path. How Marked stores comments, and how to recover lost ones: `~/.claude/memory/tools/marked.md`. Read both before you change the file.
+2. **Find each comment in the notes.** The PDF's file name "Course notes_ <unit> – …" comes from the title "Course notes: <unit>" of the unit's `notes.md`. Find the file with `grep -l '^title: "Course notes: <unit>"' course_site/content/*/*/*/notes.md` (this also finds supplements). Search its `notes.md` for the marked text, and record the line number. The PDF shows rendered text: math, links and bold are not in Markdown form, and `pdftotext` keeps "fi" and "fl" as ligatures. If a search fails, search for a shorter part of the text.
+3. **Read what the unit already has.** Before you propose a new figure, a new stage or new cards, find out whether the unit's interactive, explainer or Python page already shows it. An interactive keeps its state in the address, so a link can open one step with its options: `{{< interactive "tree_splits" "mode=explore&ds=points&step=bound&set=checker" >}}plot{{< /interactive >}}`. In Module 3 unit 1, 10 of the 35 comments asked for something that the interactive already did; the notes had never linked to its Explore steps.
+4. **Check the disputed points and compute the numbers.**
+    - Check each point that the author disputes against the extracted textbook text (`pdftotext -layout`). Mark text from your own knowledge as "own knowledge".
+    - Compute every new number in `build/module-NN/unitK_review_numbers.py`, where NN is the module folder of the notes and K the unit's number in `module-NN/_index.md`. Reuse the data and functions of the module's `unit_numbers.py`. Example: `build/module-03/unit1_review_numbers.py`.
+5. **Write the review file** `notes_pdf/<unit>.md`, with the form below. Write it in plain technical English, and run the format check on it.
+6. **Ask the decisions, one at a time.** Use `AskUserQuestion`, one question for each decision, with the recommended option first and the reason in one or two sentences. After each answer, record it under "The author's answers" with the date. The last question is always the scope (see below).
+7. **Apply the changes,** first to `notes.md`, then to each file made from the notes:
+    - the rail panels (`section-NN-*.yaml`) and `vocabulary.yaml`;
+    - the slides: change the source YAML, recompile, and restore the notes layer;
+    - the interactive (cards, questions, captions), the explainer and the module's Data page: change their build scripts, not the HTML, and rebuild;
+    - the Python page, only if its source uses the changed text.
+
+    Back up each `.notes.js` file before a rebuild. After it, run `add_notes.py` and confirm that the `.notes.js` files are unchanged (see "Pages with the author's notes layer" in `SKILL.md`).
+8. **Record what was applied** in the review file, under "What was applied (date)": only the differences from the proposals, the derived files changed, and the items still open.
+9. **Verify** as for any change to a unit (`references/verification.md`):
+    - A source check of the new and changed passages only, by a fresh `sonnet` agent. Name the statements from your own knowledge.
+    - The Hugo check build, with no error and no warning.
+    - `build/module-NN/check_displayed_claims.py` (and `--break` fails), `build/module-NN/check_data_links.py`, `build/check_notes_anchors.py`, `build/check_static_data_links.py`.
+    - `check_autofit.py` of `md_to_yaml` if slides changed: no slide at the floor.
+    - The format check of `plain-technical-english` on every changed Markdown file.
+    - A browser check at 1440 px and 390 px: no KaTeX error, no sideways scroll, and no display formula wider than its box. A clipped formula does not make the page scroll, so measure each `.katex-display`. Open each new link to an interactive step and check that it shows the right step and options.
+10. **Close the session:** an entry in `JOURNAL.md`, `SNAPSHOT.md` updated, a handoff, and one commit in each repository that changed. Push only when the author says so.
+
+## The form of the review file
+
+The file name is the unit's folder name with each hyphen replaced by an underscore: `decision-trees` gives `notes_pdf/decision_trees.md`, and `k-means` gives `notes_pdf/k_means.md`. The parts, in this order:
+
+1. **Title:** "Answers to the comments on the course notes: <unit title>".
+2. **Header list:**
+    - **Source:** the PDF file, its print date, its page count, and the number of comments by kind.
+    - **Notes file:** the path of `notes.md`, and the sentence "The line numbers below refer to it. This file changes nothing in the notes yet."
+    - **Numbers:** the numbers script.
+    - **Textbook:** the extracted section that you checked against.
+    - **Interactive:** what the unit's interactive already does, if comments ask for it.
+3. **One sentence on the form of the items:** "Each item gives the marked text, your comment, my answer, and the change that I propose."
+4. **Summary:** a table of the item numbers by kind: rewrite, add a link, add a derivation, change a formula or a table, your wording applied as written, vocabulary, "Take it further", discussion only, your answers to "Check yourself", a mark with no comment, no change.
+5. **The author's answers:** empty at first; filled at step 6.
+6. **What was applied:** empty at first; filled at step 8.
+7. **Decisions that I need from you:** "I will ask these one at a time." For each decision: the items it covers, the recommendation, its reason, and what the other choice costs.
+8. **One section for each PDF page** (`## Page N`), with one subsection for each item (`### N. "<marked text>"`). Join comments on the same point into one item ("### 3 and 4. …"). Each item has these lines:
+    - **Marked (line L):** the text of `notes.md` under the mark.
+    - **Comment:** the author's comment, shortened if long, with its meaning kept.
+    - **Answer:** your answer. Say plainly when the author is right, and when the notes are right, with the source.
+    - **Proposed change (lines L1 to L2):** the new text, word for word, as a block quote, ready to paste.
+    - **Also:** the derived files that must change with it, with their paths.
+
+## Kinds of item and what to do
+
+| Kind | What to do |
+|---|---|
+| A mark with no comment (a highlight, a stamp) | Give your reading of the mark, and ask the author to confirm it. |
+| The author's answer to a "Check yourself" question | Compare it with the notes' answer. Usually no change. |
+| The author's own wording | Apply it as written, unless it is wrong; then say why. |
+| A request for a derivation | Put the derivation in a closed block: `{{< answer "Derivation" >}}…{{< /answer >}}`. Compute each number in the review script. |
+| A request for a figure, a stage or a plot | First look for it in the interactive and the explainer (step 3). Propose a direct link. Propose new work only if nothing shows it. |
+| A mention of another unit or module | Add a link to the section there. Use `ref`, never an absolute address, so that the link works on the author's laptop and on the site. |
+| A change that applies to every unit | Mark it "(all units)", and ask about it as a separate decision. |
+| A topic outside the course | Say where it is taught, or move it to "Take it further". |
+
+## Rules
+
+- **Edit only the files that the author names,** and the files made from them. The review file is yours until the author comments in it. After that, do not append to it or change it unless the author asks. An edit to a file that is open in Marked starts a new, empty Marked state, and the comments seem to disappear (2026-12-16).
+- **Read every comment before you answer any.** Comments on page 12 often answer a question asked on page 3.
+- **Change nothing in the site before the author's answers.** An answer from the author can change several proposals.
+- **The scope question is always asked,** even when it seems clear: the notes only, or the notes and every file made from them. The answer for all three units so far was "every file made from them".
+- **Keep open items open.** A change that the author decides for one unit can also fit the other units, for example the first sentence of "Take it further" (2026-12-18). Apply it to each other unit during that unit's own review. List it in the handoff.
+
+## Decisions that carry over to every review
+
+The author made these decisions in the first three reviews (2026-12-14 to 2026-12-18). Apply them in every later review, and to new notes, without asking again. Propose a change to one only if a comment asks for it, and then say which decision it changes. The rules for the form of the notes (links to the goal, objectives and vocabulary panels, the "More practice:" line, derivation blocks, the first sentence of "Take it further") are in `references/unit-files.md`, section "Course notes".
+
+| Decision | Rule |
+|---|---|
+| Scope | Apply each change to the notes and to every file made from them: panels, vocabulary, slides, interactive, explainers, the module's Data page, and the Python page if its source uses the changed text. Ask the scope question with this as the recommended option. |
+| Marks with no comment | Give your reading. The author confirms it or corrects it. |
+| More detail for the instructor | When a comment asks for more detail than students need, write it in `instructor_notes/module-NN_unit-K.md` (in the workspace, not published), with the numbers from the review script. |
+| More flash cards | When a comment asks for more practice on a topic, add cards to the unit's interactive, at least 5 per topic, and a topic filter `#mode=cards&group=…` that the "More practice:" line can open. |
+| A request for a figure or a stage | Link to the step of the interactive or the figure of the explainer that already shows it. If nothing shows it, prefer a worked example in the notes to a new interactive stage. Do not add figures to the Data page. |
+| Another module or unit | Every mention links to its section there, with `ref`, so that the link works on the author's laptop and on the site. |
+| A dataset from an earlier unit | Say only what this unit adds (new attributes, new rows), and link to the earlier table. Do not tell the history of the dataset. |
+| A topic no unit teaches | Do not name it in a list of methods ("a set of rules" was removed). If it must stay, put it in "Take it further". |
+| "Sample" | A sample is a set of data objects, as in the textbook. Say once in each unit that uses it that scikit-learn calls one data object "a sample". |
+| A term with two meanings | Keep the term, say which meaning the unit uses, and link to the question that explains both. |
+| The class label of the store customers | "Returned in March" in every module. A narrow table can shorten its header to "Returned" if the text next to the table gives the full name. |
+| Regression and classification | Regression predicts a quantity, not "a number": a digit used as a name is a class. |
+| Money in intervals | Interval ends are in thousands of dollars: \( (122, 216] \), with "in $1,000". Amounts outside intervals keep their commas: 122,000. |
+| Math after a colon | A thin space (U+2009), not a normal space (rule in `course_site/CLAUDE.md`). |
+| Short notation in a narrow column | Join its parts with non-breaking spaces (U+00A0), as in "(1, 4) → no" (after the comma, and on both sides of the arrow), so that it never wraps. |
+
+## Decisions for one unit only
+
+These were decided for one unit. Do not apply them elsewhere without asking.
+
+- **Module 2 unit 1:** ratings map to 0 to n − 1, as in the textbook; the notes say once that subtracting 1 does not change \( |x - y| \).
+- **Module 3 unit 1:** the leaf notation "(1, 4) → no", with the header "Leaves: (yes, no) → predicted class"; the gain \( \Delta = I(\text{parent}) - I(\text{children}) \ge 0 \); the worked example of C12 with a missing income in training.
+
+## Display problems that the reviews found
+
+- A space that stands alone between two inline elements was lost in top-level lists (Zen lays them out as table rows). Fixed site-wide by a CSS rule in `custom.css` (2026-12-15).
+- After a colon, inline math follows a thin space (U+2009), not a normal space (rule in `course_site/CLAUDE.md`).
+- A short notation in a narrow table column, such as "(1, 4) → no", needs non-breaking spaces, or it wraps.
+- A long display formula inside a list item is clipped, even at 1440 px. Split it into two formulas.

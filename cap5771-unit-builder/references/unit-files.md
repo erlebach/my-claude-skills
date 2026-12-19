@@ -104,7 +104,7 @@ description: "<the same sentence as _index.md>"
 
 Source: P.-N. Tan, M. Steinbach, A. Karpatne and V. Kumar, *Introduction to Data Mining*, 2nd edition, Pearson, 2019, and the authors' lecture slides. The examples are invented for this course.
 
-The goal, objectives and vocabulary of this unit are on the [unit page]({{< ref "/modules/module-0N/<unit-slug>" >}}).
+The [goal]({{< ref "/modules/module-0N/<unit-slug>" >}}#goal), [objectives]({{< ref "/modules/module-0N/<unit-slug>" >}}#objectives) and [vocabulary]({{< ref "/modules/module-0N/<unit-slug>" >}}#vocabulary) of this unit are on the unit page.
 
 <Which lesson covers which sections. Students do not use the textbook, so do not send them to it.>
 
@@ -131,6 +131,8 @@ The goal, objectives and vocabulary of this unit are on the [unit page]({{< ref 
   1. Question one?
   2. Question two?
 
+  More practice: the {{< interactive "<name>" "mode=cards&group=<topic>" >}}flash cards{{< /interactive >}} of "<interactive title>"
+
   {{< answer >}}
 
   1. Answer one.
@@ -140,8 +142,11 @@ The goal, objectives and vocabulary of this unit are on the [unit page]({{< ref 
   ```
 
   Keep the blank line after the opening shortcode and before the closing one.
+
+  Each question stands alone: it restates what it needs and does not refer to "the table above", a step or an earlier question. The "More practice:" line comes after the questions and before the answers. It links to the closest practice: a card topic of the interactive (`#mode=cards&group=…`), its Predict mode, a "Try it" card of the Python page, or a section of the Python page. If no practice fits, leave the line out (author, 2026-12-15 and 2026-12-18).
+- **Derivations.** A derivation that a reader can skip goes into a closed block, `{{< answer "Derivation" >}}…{{< /answer >}}`, with every number from the unit's script (author, 2026-12-15).
 - **Questions people ask.** Questions that students ask, each answered in the notes.
-- **Take it further.** Topics outside the objectives. Where an item names a place to read more, it is a source that students can reach and that is accessible: never a textbook section, never a Kumar deck (not ADA compliant). Say that none is needed for the homework or quizzes.
+- **Take it further.** Topics outside the objectives of this unit. The first sentence is: "These topics are outside the objectives of this unit. None is needed for the homework or the quizzes of this unit. Some are taught in a later unit; the item says where." An item taught in a later unit links to it. An item that the unit's Python page already does is not here: link it from the "More practice:" line of its section. Python work is not out of scope (author, 2026-12-15 and 2026-12-18). Where an item names a place to read more, it is a source that students can reach and that is accessible: never a textbook section, never a Kumar deck (not ADA compliant).
 - **Length.** The pilot notes are about 7,000 words, 11 sections. Dates come from shortcodes, never typed.
 
 ## 6. YAML and math
