@@ -4,7 +4,8 @@
 Build:      uv run --no-project --with markdown python review_html.py notes_pdf/<unit>_<stamp>_claude-review.json
 Decisions:  python3 review_html.py --decisions notes_pdf/<unit>_<stamp>_claude-review.json
 
-The page is notes_pdf/<unit>_<stamp>_claude-review.html. Each item has an "Accept" checkbox. In Chrome,
+The page is notes_pdf/<unit>_<stamp>_claude-review.html. Each item has an "Accept" and a "Reject" box;
+both start unchecked, and Claude's suggestion colors one of them (green: accept, red: reject). In Chrome,
 the author connects the folder once; every change is then written to
 notes_pdf/<unit>_<stamp>_claude-review.decisions.js. The browser also keeps a copy in localStorage.
 The build adds the html-notes layer (comments in <unit>_<stamp>_claude-review.notes.js) and keeps
@@ -94,7 +95,8 @@ def item_html(it, notes_url):
     return f"""
 <section class="item {it.get('verdict', 'valid')} {action}{' human' if human else ''}" id="{it['id']}" data-id="{it['id']}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}">
   <div class="ihead">
-    <label class="acc"><input type="checkbox" class="accept" aria-describedby="{it['id']}-t"> Accept</label>
+    <label class="acc{' sugg' if it.get('accept_default') else ''}"><input type="checkbox" class="accept" aria-describedby="{it['id']}-t"> Accept</label>
+    <label class="rej{'' if it.get('accept_default') else ' sugg'}"><input type="checkbox" class="reject" aria-describedby="{it['id']}-t"> Reject</label>
     <span class="iid" id="{it['id']}-t">{it['id']}</span>{'<span class="badge human">your comment</span>' if human else ''}
     <span class="kind">{it.get('kind', '')}. {html.escape(kind)}</span>
     <span class="badge {it.get('verdict', 'valid')}">{it.get('verdict', 'valid')}</span>
@@ -110,7 +112,7 @@ def item_html(it, notes_url):
 
 
 CSS = """
-:root { --ink:#1d2430; --dim:#5b6575; --line:#d9dee6; --ok:#1f7a4d; --okbg:#e7f5ee; --warn:#8a5a00; --warnbg:#fff4dc; --q:#3b4fa8; --qbg:#eaeefc; }
+:root { --nobg:#fde8e6; --no:#a3261b; --ink:#1d2430; --dim:#5b6575; --line:#d9dee6; --ok:#1f7a4d; --okbg:#e7f5ee; --warn:#8a5a00; --warnbg:#fff4dc; --q:#3b4fa8; --qbg:#eaeefc; }
 * { box-sizing: border-box; }
 body { font: 17px/1.55 Georgia, "Times New Roman", serif; color: var(--ink); margin: 0; background: #fafbfc; }
 main { max-width: 860px; margin: 0 auto; padding: 1rem 1.2rem 6rem; }
@@ -123,16 +125,21 @@ h2 { font: 600 1.15rem/1.3 system-ui, sans-serif; margin: 2rem 0 .6rem; padding-
 #bar button, #bar select { font: inherit; padding: .25rem .6rem; border: 1px solid #b8c0cc; border-radius: 6px; background: #fff; cursor: pointer; }
 #bar button[aria-pressed="true"] { background: #1d2430; color: #fff; border-color: #1d2430; }
 #count { font-weight: 600; margin-right: .5rem; }
+#kind { max-width: 12rem; }
 #sync { margin-left: auto; }
 #sync.off { color: #a3261b; } #sync.on { color: var(--ok); }
 .item { background: #fff; border: 1px solid var(--line); border-left: 5px solid var(--ok); border-radius: 8px; padding: .7rem 1rem .5rem; margin: .9rem 0; }
 .item.doubtful { border-left-color: #c28a00; }
 .item.question { border-left-color: var(--q); }
 .item.rejected { opacity: .62; }
+.item.undecided { border-style: dashed; border-left-style: solid; }
+.item.flash { outline: 3px solid #f0b400; outline-offset: 2px; }
+#todo { font-weight: 600; } #todo.done { color: var(--ok); }
 .ihead { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; font: 14px/1.4 system-ui, sans-serif; }
-.acc { font-weight: 600; display: inline-flex; gap: .35rem; align-items: center; padding: .15rem .55rem; border-radius: 6px; background: var(--okbg); cursor: pointer; }
-.item.rejected .acc { background: #eee; }
-.acc input { width: 1.1rem; height: 1.1rem; cursor: pointer; }
+.acc, .rej { font-weight: 600; display: inline-flex; gap: .35rem; align-items: center; padding: .15rem .55rem; border-radius: 6px; background: #f1f2f4; cursor: pointer; }
+.acc.sugg { background: var(--okbg); color: var(--ok); }
+.rej.sugg { background: var(--nobg); color: var(--no); }
+.acc input, .rej input { width: 1.1rem; height: 1.1rem; cursor: pointer; }
 .iid { font-weight: 700; }
 .kind { color: var(--dim); }
 .badge { padding: 0 .45rem; border-radius: 10px; font-size: 12px; }
@@ -163,30 +170,58 @@ JS = r"""
 (() => {
   const STEM = document.body.dataset.stem, KEY = 'review-decisions:' + STEM;
   const items = [...document.querySelectorAll('.item')];
-  const boxes = Object.fromEntries(items.map(it => [it.dataset.id, it.querySelector('.accept')]));
+  const acc = Object.fromEntries(items.map(it => [it.dataset.id, it.querySelector('.accept')]));
+  const rej = Object.fromEntries(items.map(it => [it.dataset.id, it.querySelector('.reject')]));
   // math
   if (window.katex) document.querySelectorAll('.m').forEach(e => {
     try { katex.render(e.dataset.tex, e, {displayMode: e.classList.contains('d'), throwOnError: false}); } catch (err) {}
   });
-  // state: defaults, then the decisions file, then a newer localStorage copy
+  // state: every item undecided, then the decisions file, then a newer localStorage copy.
+  // A decision is 'accept' or 'reject'; an item without one is undecided. Older pages saved
+  // true/false for every item: a value equal to the suggestion was never a choice, so it is dropped.
   let state = {updated: null, decisions: {}};
-  items.forEach(it => state.decisions[it.dataset.id] = it.dataset.default === 'true');
+  const upgrade = d => { const out = {};
+    for (const [id, v] of Object.entries(d || {})) {
+      if (v === 'accept' || v === 'reject') out[id] = v;
+      else if (typeof v === 'boolean') { const it = items.find(x => x.dataset.id === id);
+        if (it && v !== (it.dataset.default === 'true')) out[id] = v ? 'accept' : 'reject'; } }
+    return out; };
   const file = window.REVIEW_DECISIONS && window.REVIEW_DECISIONS.page === STEM ? window.REVIEW_DECISIONS : null;
   let local = null; try { local = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
   for (const src of [file, local].filter(Boolean).sort((a, b) => (a.updated || '').localeCompare(b.updated || '')))
-    Object.assign(state.decisions, src.decisions), state.updated = src.updated;
+    state.decisions = upgrade(src.decisions), state.updated = src.updated;
+  const undecided = () => items.filter(it => !state.decisions[it.dataset.id]);
   const paint = () => {
-    let n = 0;
-    items.forEach(it => { const on = !!state.decisions[it.dataset.id]; boxes[it.dataset.id].checked = on;
-      it.classList.toggle('rejected', !on); if (on) n++; });
-    document.getElementById('count').textContent = `${n} of ${items.length} accepted`;
+    let a = 0, r = 0;
+    items.forEach(it => { const d = state.decisions[it.dataset.id];
+      acc[it.dataset.id].checked = d === 'accept'; rej[it.dataset.id].checked = d === 'reject';
+      it.classList.toggle('rejected', d === 'reject'); it.classList.toggle('undecided', !d);
+      if (d === 'accept') a++; if (d === 'reject') r++; });
+    const u = items.length - a - r;
+    document.getElementById('count').textContent = `${a} accepted, ${r} rejected`;
+    const todo = document.getElementById('todo');
+    todo.textContent = u ? `${u} undecided` : 'All items decided'; todo.classList.toggle('done', !u);
     applyFilter();
   };
+  // step through the undecided items
+  function step(dir) {
+    const list = undecided().filter(it => !it.classList.contains('hidden'));
+    if (!list.length) return;
+    const y = window.scrollY + 80;
+    const tops = list.map(it => it.getBoundingClientRect().top + window.scrollY);
+    let k = dir > 0 ? tops.findIndex(t => t > y + 5) : tops.map((t, i) => [t, i]).filter(([t]) => t < y - 5).map(([, i]) => i).pop();
+    if (k === -1 || k === undefined) k = dir > 0 ? 0 : list.length - 1;
+    const it = list[k];
+    window.scrollTo({top: tops[k] - 70, behavior: 'smooth'});
+    it.classList.add('flash'); setTimeout(() => it.classList.remove('flash'), 1200);
+  }
+  document.getElementById('prev').addEventListener('click', () => step(-1));
+  document.getElementById('next').addEventListener('click', () => step(1));
   // filters
   let filter = 'all', kind = '';
   function applyFilter() {
-    items.forEach(it => { const on = !!state.decisions[it.dataset.id];
-      const show = (filter === 'all' || (filter === 'acc' && on) || (filter === 'rej' && !on) ||
+    items.forEach(it => { const on = state.decisions[it.dataset.id];
+      const show = (filter === 'all' || (filter === 'acc' && on === 'accept') || (filter === 'rej' && on === 'reject') || (filter === 'und' && !on) ||
                     (filter === 'q' && it.classList.contains('question')) || (filter === 'human' && it.classList.contains('human')) || (filter === 'doubt' && it.classList.contains('doubtful')))
                    && (!kind || it.dataset.kind === kind);
       it.classList.toggle('hidden', !show); });
@@ -199,6 +234,12 @@ JS = r"""
   document.getElementById('kind').addEventListener('change', e => { kind = e.target.value; applyFilter(); });
   // saving
   const syncEl = document.getElementById('sync');
+  // the folder to connect is the folder that holds this page
+  const FOLDER = decodeURIComponent(location.pathname.replace(/\/[^/]*$/, '')) || '.';
+  const FNAME = FOLDER.split('/').pop();
+  const ASK = `click "Connect folder" and choose the folder ${FNAME} (${FOLDER}), which holds this page`;
+  document.getElementById('connect').title = `Choose the folder ${FOLDER}, which holds this page. Every change is then saved to ${STEM}.decisions.js there.`;
+  document.querySelectorAll('.folder').forEach(e => e.textContent = FOLDER);
   let dir = null;
   const idb = () => new Promise((ok, no) => { const r = indexedDB.open('review-decisions', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -208,29 +249,38 @@ JS = r"""
   async function write() {
     state.updated = new Date().toISOString();
     localStorage.setItem(KEY, JSON.stringify(state));
-    if (!dir) { say(window.showDirectoryPicker ? 'Not saved to file: click "Connect folder"' : 'Saved in this browser only (use Chrome to save to file)', false); return; }
+    if (!dir) { say(window.showDirectoryPicker ? 'Not saved to file: ' + ASK : 'Saved in this browser only (use Chrome to save to file)', false); return; }
     try {
-      if ((await dir.queryPermission({mode: 'readwrite'})) !== 'granted') { say('Click "Connect folder" to save to file', false); return; }
+      if ((await dir.queryPermission({mode: 'readwrite'})) !== 'granted') { say('Not saved to file: ' + ASK, false); return; }
       const fh = await dir.getFileHandle(STEM + '.decisions.js', {create: true}); const w = await fh.createWritable();
       await w.write('window.REVIEW_DECISIONS = ' + JSON.stringify({page: STEM, updated: state.updated, decisions: state.decisions}, null, 1) + ';\n');
       await w.close(); say('✓ Saved to ' + STEM + '.decisions.js', true);
     } catch (e) { say('Not saved: ' + e.message, false); }
   }
   document.getElementById('connect').addEventListener('click', async () => {
-    try { if (!dir) dir = await window.showDirectoryPicker({mode: 'readwrite'});
-      else await dir.requestPermission({mode: 'readwrite'});
-      await idbPut(STEM, dir); write(); } catch (e) { say('Folder not connected', false); }
+    try { const d = dir || await window.showDirectoryPicker({mode: 'readwrite'});
+      if (dir) await dir.requestPermission({mode: 'readwrite'});
+      try { await d.getFileHandle(STEM + '.html'); }
+      catch (e) { say(`Wrong folder: "${d.name}" does not hold this page. Choose ${FNAME} (${FOLDER}).`, false); return; }
+      dir = d; await idbPut(STEM, dir); write(); } catch (e) { say('Folder not connected: ' + ASK, false); }
   });
   document.getElementById('copy').addEventListener('click', () => {
     navigator.clipboard.writeText(JSON.stringify({page: STEM, updated: state.updated, decisions: state.decisions}, null, 1));
     say('Decisions copied to the clipboard', true); });
-  document.getElementById('reset').addEventListener('click', () => {
-    if (!confirm('Set every item back to its default?')) return;
-    items.forEach(it => state.decisions[it.dataset.id] = it.dataset.default === 'true'); paint(); write(); });
-  items.forEach(it => boxes[it.dataset.id].addEventListener('change', e => { state.decisions[it.dataset.id] = e.target.checked; paint(); write(); }));
+  document.getElementById('all').addEventListener('click', () => {
+    if (!confirm('Accept every item? This replaces every Reject.')) return;
+    items.forEach(it => state.decisions[it.dataset.id] = 'accept'); paint(); write(); });
+  document.getElementById('clear').addEventListener('click', () => {
+    if (!confirm('Clear every Accept and Reject?')) return;
+    state.decisions = {}; paint(); write(); });
+  // Accept and Reject exclude each other; a click on the checked box clears the item
+  const choose = (id, v, on) => { if (on) state.decisions[id] = v; else delete state.decisions[id]; paint(); write(); };
+  items.forEach(it => { const id = it.dataset.id;
+    acc[id].addEventListener('change', e => choose(id, 'accept', e.target.checked));
+    rej[id].addEventListener('change', e => choose(id, 'reject', e.target.checked)); });
   if (!window.showDirectoryPicker) document.getElementById('connect').classList.add('hidden');
   idbGet(STEM).then(async h => { if (h) { dir = h; const p = await h.queryPermission({mode: 'readwrite'});
-      say(p === 'granted' ? '✓ Folder connected' : 'Click "Connect folder" to save to file', p === 'granted'); }
+      say(p === 'granted' ? '✓ Folder connected' : 'Not saved to file: ' + ASK, p === 'granted'); }
     else say(file ? 'Loaded ' + STEM + '.decisions.js' : 'Not saved to file yet', !!file); });
   paint();
 })();
@@ -274,17 +324,22 @@ def build(json_path):
 <style>{CSS}</style></head>
 <body data-stem="{stem}">
 <div id="bar"><div class="in">
+  <span id="todo" aria-live="polite"></span>
+  <button id="prev" title="Previous undecided item" aria-label="Previous undecided item">◀</button>
+  <button id="next" title="Next undecided item" aria-label="Next undecided item">▶</button>
   <span id="count"></span>
+  <button id="all">Accept all</button>
+  <button id="clear">Clear all</button>
   <button data-filter="all" aria-pressed="true">All</button>
+  <button data-filter="und" aria-pressed="false">Undecided</button>
   <button data-filter="acc" aria-pressed="false">Accepted</button>
-  <button data-filter="rej" aria-pressed="false">Not accepted</button>
+  <button data-filter="rej" aria-pressed="false">Rejected</button>
   <button data-filter="doubt" aria-pressed="false">Doubtful</button>
   <button data-filter="q" aria-pressed="false">Questions</button>
   <button data-filter="human" aria-pressed="false">Your comments</button>
   <select id="kind" aria-label="Kind of problem"><option value="">All kinds</option>{kind_opts}</select>
-  <button id="connect" title="Choose the notes_pdf folder once; then every change is saved to {stem}.decisions.js">Connect folder</button>
+  <button id="connect">Connect folder</button>
   <button id="copy">Copy decisions</button>
-  <button id="reset">Reset</button>
   <span id="sync" aria-live="polite"></span>
 </div></div>
 <main>
@@ -293,7 +348,7 @@ def build(json_path):
   <li><b>Notes:</b> <code>{html.escape(data['notes_file'])}</code> at commit <code>{html.escape(data.get('notes_commit', ''))}</code>; line numbers refer to it.</li>
   <li><b>Reviewer:</b> {html.escape(data.get('reviewer', ''))}, {html.escape(data.get('reviewed_on', ''))}. Numbers: <code>{html.escape(data.get('numbers_script', ''))}</code>.</li>
   <li><b>Items:</b> {len(items)}: {n_valid} valid, {n_doubt} doubtful, {n_q} question{'' if n_q == 1 else 's'}.</li>
-  <li><b>How to use:</b> a checked item will be applied. Valid items start checked; doubtful items and questions start unchecked. Uncheck what you reject, check what you accept. To change a proposal or answer a question, add a note to the item (hover, then the gold +). In Chrome, click "Connect folder" once and choose the <code>notes_pdf</code> folder: every change is then saved to <code>{stem}.decisions.js</code>. The section links open your preview on port 1313.</li>
+  <li><b>How to use:</b> check Accept or Reject on every item. An accepted item will be applied. Every item starts undecided; the colored box is Claude's suggestion (green: accept, red: reject). ◀ ▶ go to the undecided items. The review is complete when every item is accepted or rejected and every note is marked Reviewed. To change a proposal or answer a question, add a note to the item (hover, then the gold +). In Chrome, click "Connect folder" once and choose the folder that holds this page, <code class="folder">notes_pdf</code>: every change is then saved to <code>{stem}.decisions.js</code> there. The section links open your preview on port 1313.</li>
 </ul>
 {''.join(body)}
 </main>
@@ -314,13 +369,26 @@ def decisions(json_path):
     if f.exists():
         saved = json.loads(re.sub(r"^window\.REVIEW_DECISIONS\s*=\s*|;\s*$", "", f.read_text().strip()))["decisions"]
     else:
-        print(f"No {f.name}: the defaults apply.")
-    acc, rej = [], []
+        print(f"No {f.name}: every item is undecided.")
+    groups = {"accept": [], "reject": [], None: []}
     for it in data["items"]:
-        on = saved.get(it["id"], bool(it.get("accept_default")))
-        (acc if on else rej).append(f"{it['id']} ({it.get('action')}, line {it.get('line')}): {it.get('section')}")
-    print(f"Accepted ({len(acc)}):\n  " + "\n  ".join(acc))
-    print(f"Not accepted ({len(rej)}):\n  " + "\n  ".join(rej))
+        v = saved.get(it["id"])
+        if isinstance(v, bool):  # older pages: a value equal to the suggestion was not a choice
+            v = None if v == bool(it.get("accept_default")) else ("accept" if v else "reject")
+        groups[v if v in ("accept", "reject") else None].append(
+            f"{it['id']} ({it.get('action')}, line {it.get('line')}): {it.get('section')}")
+    for k, name in (("accept", "Accepted"), ("reject", "Rejected"), (None, "Undecided")):
+        print(f"{name} ({len(groups[k])}):" + "".join("\n  " + x for x in groups[k]))
+    nf = jp.with_name(jp.stem + ".notes.js")
+    open_notes = []
+    if nf.exists():
+        s = nf.read_text()
+        open_notes = [n["num"] for n in json.loads(s[s.index("{"):s.rindex("}") + 1])["notes"]
+                      if n.get("ai") or not n.get("reviewed")]
+    print(f"Notes not reviewed: {open_notes or 'none'}")
+    done = not groups[None] and not open_notes
+    print("Review complete: " + ("yes" if done else "no. notes.md stays unchanged until every item is "
+                                 "accepted or rejected and every note is reviewed."))
     print("Notes on items: python3 ~/.claude/skills/html-notes/scripts/resolve_notes.py "
           f"{jp.with_suffix('.html')} list --all")
 

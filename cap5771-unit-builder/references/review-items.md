@@ -40,5 +40,5 @@ The generator `~/.claude/skills/cap5771-unit-builder/scripts/review_html.py` tur
 - `quote`: a verbatim substring of the current `notes.md` (the generator checks it). For an insertion, the text just before the new text.
 - `action`: `replace` (the quote becomes `change`), `insert-after` (`change` is inserted after the quote's paragraph), or `question` (a question for the author; `change` holds the question, with the recommended answer first and its reason).
 - `verdict`: `valid` (a careful teacher would want it fixed) or `doubtful` (arguable or minor).
-- `accept_default`: `true` for valid items, `false` for doubtful items and questions. The author unchecks what they reject and checks what they accept.
+- `accept_default`: Claude's suggestion, `true` (accept) for valid items, `false` (reject) for doubtful items and questions. The page starts every item undecided and colors the suggested box. The author checks Accept or Reject on each item.
 - Every number in `change` comes from the numbers script.
