@@ -135,7 +135,7 @@ def item_html(it, notes_url):
     also = f'<div class="also"><b>Also:</b> {md(it["also"], notes_url)}</div>' if it.get("also") else ""
     runs = ", ".join(it.get("runs", []))
     human = it.get("source") == "human"
-    dis = " disabled" if it.get("applied") else ""
+    dis = " disabled" if it.get("applied") or it.get("_closed") else ""
     changed = (f'<div class="changed"><b>Also changed with it:</b> '
                + ", ".join(f"<code>{html.escape(f)}</code>" for f in it["also_changed"]) + "</div>"
                if it.get("also_changed") else "")
@@ -144,7 +144,7 @@ def item_html(it, notes_url):
     yours = (f'<div class="yours"><b>Your comment (PDF page {it.get("page", "?")}):</b> {md(it.get("comment", ""), notes_url)}</div>'
              if human else "")
     return f"""
-<section class="item {it.get('verdict', 'valid')} {action}{' human' if human else ''}{' applied' if it.get('applied') else ''}" id="{it['id']}" data-id="{it['id']}" data-round="{html.escape(str(it.get('round', '')))}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}">
+<section class="item {it.get('verdict', 'valid')} {action}{' human' if human else ''}{' applied' if it.get('applied') or it.get('_closed') else ''}" id="{it['id']}" data-id="{it['id']}" data-round="{html.escape(str(it.get('round', '')))}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}">
   <div class="ihead">
     <label class="acc{' sugg' if it.get('accept_default') and not human else ''}"><input type="checkbox" class="accept" aria-describedby="{it['id']}-t"{dis}> Accept</label>
     <label class="rej{' sugg' if not it.get('accept_default') and not human else ''}"><input type="checkbox" class="reject" aria-describedby="{it['id']}-t"{dis}> Reject</label>
@@ -452,7 +452,9 @@ def build(json_path):
     kinds = sorted({it.get("kind", 14) for it in items})
     kind_opts = "".join(f'<option value="{k}">{k}. {KINDS.get(k, "Other")} ({sum(it.get("kind") == k for it in items)})</option>' for k in kinds)
     body, sec = [], None
+    closed = {r["id"] for r in data["rounds"] if r.get("applied")}
     for it in items:
+        it["_closed"] = round_of(data, it) in closed
         if it.get("section") != sec:
             sec = it.get("section")
             body.append(f'<h2 data-sec="{html.escape(sec or "")}">{html.escape(sec or "")}</h2>')
@@ -548,6 +550,8 @@ def new_round(json_path, pdf=None, source=""):
     notes.md, which must equal the working copy. Items of the round get "round": <id>."""
     jp = Path(json_path).resolve()
     data = json.loads(jp.read_text())
+    if data.get("rounds") and not decisions(json_path):
+        sys.exit(f"Round {data['rounds'][-1]['id']} is not complete: decide every item and mark every note Reviewed first.")
     top, rel = notes_repo(data, jp.parent.parent)
     if pdf:
         txt = subprocess.run(["pdftotext", "-layout", str(pdf), "-"], capture_output=True, text=True, check=True).stdout
@@ -582,7 +586,11 @@ def mark_applied(commit, json_path, checks=()):
         sys.exit("The review is not complete: nothing marked.")
     dec = read_decisions(jp, data["items"]) or {}
     new = [it["id"] for it in data["items"] if dec.get(it["id"]) == "accept" and not it.get("applied")]
-    top, _ = notes_repo(data, jp.parent.parent)
+    top, rel = notes_repo(data, jp.parent.parent)
+    if git(top, "status", "--porcelain", "--", rel).strip():
+        sys.exit(f"{rel} has uncommitted changes: commit the site first.")
+    if version(git(top, "show", f"{commit}:{rel}")) != version((top / rel).read_text()):
+        sys.exit(f"{rel} at {commit} differs from the working copy: give the commit that applied the items.")
     info = commit_info(top, commit)
     for it in data["items"]:
         if it["id"] in new:
