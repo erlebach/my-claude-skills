@@ -60,7 +60,7 @@ The files are in the skill: the checklist with examples `references/review-check
     ```
 
     A note on an item overrides its proposal. If there is no decisions file, ask the author whether the defaults apply; do not assume it.
-7. **Apply** the accepted items, then follow steps 7 to 10 of "The steps" below (derived files, record, verify, close). Mark each note with `resolve_notes.py … mark <id> fixed|answered|declined "…"`.
+7. **Apply** the accepted items, only when the page has no unresolved note (see "Rules"), then follow steps 7 to 10 of "The steps" below (derived files, record, verify, close). Mark each note with `resolve_notes.py … mark <id> fixed|answered|declined "…"`.
 8. **Never renumber items** after the author has opened the page: the decisions are keyed by `id`. To add items, give them new ids and rebuild; the notes layer and the decisions are kept.
 
 ## The steps
@@ -144,6 +144,20 @@ The old answers files are `notes_pdf/<stem>_human-review_answers.md`. Their per-
 
 ## Rules
 
+- **`notes.md` is not changed while its review page has unresolved notes** (author, 2026-12-19). This holds for `notes.md` and for every file made from it. A resolved note is a reviewed note: the author has marked it **Reviewed** on the page. Claude's mark (`fixed`, `answered` or `declined`) does not resolve a note, although the `html-notes` layer calls such a note "resolved". A note that is open, queued **For AI**, or answered by Claude but not yet reviewed is unresolved. A reply from the author opens the note again. Before you change `notes.md` for a review, list the unresolved notes:
+
+    ```bash
+    python3 -c 'import json,sys; s=open(sys.argv[1]).read(); n=json.loads(s[s.index("{"):s.rindex("}")+1])["notes"]; u=[x["num"] for x in n if x.get("ai") or not x.get("reviewed")]; print("unresolved notes:", u or "none")' notes_pdf/<stem>_claude-review.notes.js
+    ```
+
+    If the list is not empty, do not change `notes.md`. Answer the notes on the review page instead:
+    1. Revise the item's `change` in `<stem>_claude-review.json`. Keep the item's `id`, put the old proposal in `change_before`, and end `problem` with "(Proposal revised after your note #N.)".
+    2. Compute each new number in the review numbers script.
+    3. Rebuild the page with `review_html.py`. Back up `<stem>_claude-review.notes.js` first, and confirm afterwards that the file has not changed.
+    4. Mark each note with `resolve_notes.py … mark`: `fixed` when the proposal changed, `answered` when it did not.
+    5. Stop, and wait for the author.
+
+    A note whose paragraph was rewritten can show under "unattached". Tell the author its number.
 - **Edit only the files that the author names,** and the files made from them. The review file is yours until the author comments in it. After that, do not append to it or change it unless the author asks. An edit to a file that is open in Marked starts a new, empty Marked state, and the comments seem to disappear (2026-12-16).
 - **Read every comment before you answer any.** Comments on page 12 often answer a question asked on page 3.
 - **Change nothing in the site before the author's answers.** An answer from the author can change several proposals.

@@ -90,7 +90,7 @@ The first revision of a finished unit added min–max scaling to Module 2 unit 2
 7. Check build, anchors, browser at 1440 px and 390 px, slide fit, screenshots of the new slides.
 8. Report: what changed, the parts of the unit that still do not cover the idea (explainer, interactive, quiz), and the check results. Then add an entry to `JOURNAL.md` and update `SNAPSHOT.md`.
 
-**Reviewing the notes.** Claude reviews a unit's notes first and builds an HTML review page with a checkbox per item; the author then reads, decides and adds comments (annotated PDF or Marked). Both follow `references/notes-review.md`.
+**Reviewing the notes.** Claude reviews a unit's notes first and builds an HTML review page with a checkbox per item; the author then reads, decides and adds comments (annotated PDF or Marked). Both follow `references/notes-review.md`. Do not change `notes.md` while its review page (`<stem>_claude-review.html`) has an unresolved note: answer the notes on the page, and wait until the author has marked every note Reviewed (a resolved note is a reviewed note) (`references/notes-review.md`, "Rules").
 
 **A term with two meanings.** If a word means different things in different texts ("normalization": standardization in data mining, min–max scaling in many libraries), say at the second meaning which one the unit uses, and link to the question-and-answer entry that explains both.
 

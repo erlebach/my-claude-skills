@@ -27,11 +27,32 @@ KINDS = {1: "Unclear reference", 2: "Mention without a link", 3: "Number without
 MATH = re.compile(r"(\$\$.+?\$\$|\\\[.+?\\\]|\\\(.+?\\\))", re.S)
 
 
-def md(text):
-    """Markdown to HTML, with math kept for KaTeX (rendered in the browser)."""
+PREVIEW = "http://localhost:1313"  # the author's Hugo preview
+
+
+def site_links(text, notes_url=None):
+    """Turn the site's link forms into addresses of the author's preview, so that a link in an
+    item opens: {{< ref "/path" >}}, {{< interactive "name" "state" >}}text{{< /interactive >}},
+    and a link to a heading of the notes, (#anchor)."""
+    text = re.sub(r'\{\{<\s*ref\s+"([^"]+)"\s*>\}\}', lambda m: PREVIEW + m.group(1).rstrip("/") + "/", text)
+
+    def inter(m):
+        href = f"{PREVIEW}/interactives/{m.group(1)}.html" + (f"#{m.group(2)}" if m.group(2) else "")
+        return f'<a href="{html.escape(href)}">{m.group(3)} ↗</a>'
+    text = re.sub(r'\{\{<\s*interactive\s+"([^"]+)"(?:\s+"([^"]*)")?\s*>\}\}(.*?)\{\{<\s*/interactive\s*>\}\}',
+                  inter, text, flags=re.S)
+    if notes_url:
+        text = re.sub(r"\]\(#", f"]({PREVIEW}{notes_url}#", text)
+    return text
+
+
+def md(text, notes_url=None):
+    """Markdown to HTML, with math kept for KaTeX (rendered in the browser). Links open the
+    author's preview in a new tab."""
     import markdown
     if not text:
         return ""
+    text = site_links(text, notes_url)
     keep = []
 
     def stash(m):
@@ -43,6 +64,7 @@ def md(text):
         return f"\x00{len(keep) - 1}\x00"
 
     out = markdown.markdown(MATH.sub(stash, text), extensions=["tables", "sane_lists"])
+    out = re.sub(r'<a href="(http[^"]*)">', r'<a href="\1" target="_blank" rel="noopener">', out)
     return re.sub(r"\x00(\d+)\x00", lambda m: keep[int(m.group(1))], out)
 
 
@@ -64,10 +86,10 @@ def item_html(it, notes_url):
     label = {"replace": "Proposed change", "insert-after": "Proposed addition (after this paragraph)",
              "question": "Question for you"}[action]
     link = f'http://localhost:1313{notes_url}#{it.get("anchor", "")}'
-    also = f'<div class="also"><b>Also:</b> {md(it["also"])}</div>' if it.get("also") else ""
+    also = f'<div class="also"><b>Also:</b> {md(it["also"], notes_url)}</div>' if it.get("also") else ""
     runs = ", ".join(it.get("runs", []))
     human = it.get("source") == "human"
-    yours = (f'<div class="yours"><b>Your comment (PDF page {it.get("page", "?")}):</b> {md(it.get("comment", ""))}</div>'
+    yours = (f'<div class="yours"><b>Your comment (PDF page {it.get("page", "?")}):</b> {md(it.get("comment", ""), notes_url)}</div>'
              if human else "")
     return f"""
 <section class="item {it.get('verdict', 'valid')} {action}{' human' if human else ''}" id="{it['id']}" data-id="{it['id']}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}">
@@ -80,9 +102,9 @@ def item_html(it, notes_url):
   </div>
   <div class="loc">Line {it.get('line', '?')} · <a href="{link}" target="_blank" rel="noopener">{html.escape(it.get('section', ''))} ↗</a> <span class="runs">({html.escape(runs)})</span></div>
   {yours}
-  <div class="now"><b>Now:</b><blockquote>{md(it['quote'])}</blockquote></div>
-  <div class="problem"><b>{'My answer' if human else 'Problem'}:</b> {md(it.get('problem', ''))}</div>
-  <div class="change"><b>{label}:</b> {md(it.get('change', ''))}</div>
+  <div class="now"><b>Now:</b><blockquote>{md(it['quote'], notes_url)}</blockquote></div>
+  <div class="problem"><b>{'My answer' if human else 'Problem'}:</b> {md(it.get('problem', ''), notes_url)}</div>
+  <div class="change"><b>{label}:</b> {md(it.get('change', ''), notes_url)}</div>
   {also}
 </section>"""
 
