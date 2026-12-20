@@ -3,6 +3,10 @@
 
 Build:      uv run --no-project --with markdown python review_html.py notes_pdf/<unit>_<stamp>_claude-review.json
 Decisions:  python3 review_html.py --decisions notes_pdf/<unit>_<stamp>_claude-review.json
+Applied:    python3 review_html.py --applied <site commit> [--check "<check and result>" ...] notes_pdf/<unit>_<stamp>_claude-review.json
+            (marks every accepted item not yet marked as being in notes.md at that commit, adds a round with
+            the checks to the log at the top of the page, and rebuilds. Before it, write each item's
+            "also_changed": the other files that changed with it.)
 
 The page is notes_pdf/<unit>_<stamp>_claude-review.html. Each item has an "Accept" and a "Reject" box;
 both start unchecked, and Claude's suggestion colors one of them (green: accept, red: reject). In Chrome,
@@ -11,6 +15,7 @@ notes_pdf/<unit>_<stamp>_claude-review.decisions.js. The browser also keeps a co
 The build adds the html-notes layer (comments in <unit>_<stamp>_claude-review.notes.js) and keeps
 an existing notes file. Format of the items file: notes_pdf/review_items_schema.md.
 """
+import hashlib
 import html
 import json
 import re
@@ -72,12 +77,19 @@ def md(text, notes_url=None):
 def load(json_path):
     data = json.loads(Path(json_path).read_text())
     root = Path(json_path).resolve().parent.parent
-    notes = (root / data["notes_file"]).read_text()
+    nf = (root / data["notes_file"]).resolve()
+    notes = nf.read_text()
+    if data.get("notes_commit"):  # the quotes are from the reviewed version, not the current file
+        top = subprocess.run(["git", "-C", str(nf.parent), "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        rel = nf.relative_to(Path(top).resolve()).as_posix()
+        notes = subprocess.run(["git", "-C", top, "show", f"{data['notes_commit']}:{rel}"],
+                               capture_output=True, text=True, check=True).stdout
     bad = [it["id"] for it in data["items"] if it["quote"] not in notes]
     ids = [it["id"] for it in data["items"]]
     dup = sorted({i for i in ids if ids.count(i) > 1})
     if bad or dup:
-        sys.exit(f"Quote not found in {data['notes_file']}: {bad}; duplicate ids: {dup}")
+        sys.exit(f"Quote not found in {data['notes_file']} at {data.get('notes_commit', 'the working copy')}: {bad}; duplicate ids: {dup}")
     return data, root
 
 
@@ -90,14 +102,20 @@ def item_html(it, notes_url):
     also = f'<div class="also"><b>Also:</b> {md(it["also"], notes_url)}</div>' if it.get("also") else ""
     runs = ", ".join(it.get("runs", []))
     human = it.get("source") == "human"
+    dis = " disabled" if it.get("applied") else ""
+    changed = (f'<div class="changed"><b>Also changed with it:</b> '
+               + ", ".join(f"<code>{html.escape(f)}</code>" for f in it["also_changed"]) + "</div>"
+               if it.get("also_changed") else "")
+    applied = (f'<span class="badge applied">✓ in the notes ({html.escape(str(it["applied"]))})</span>'
+               if it.get("applied") else "")
     yours = (f'<div class="yours"><b>Your comment (PDF page {it.get("page", "?")}):</b> {md(it.get("comment", ""), notes_url)}</div>'
              if human else "")
     return f"""
-<section class="item {it.get('verdict', 'valid')} {action}{' human' if human else ''}" id="{it['id']}" data-id="{it['id']}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}">
+<section class="item {it.get('verdict', 'valid')} {action}{' human' if human else ''}{' applied' if it.get('applied') else ''}" id="{it['id']}" data-id="{it['id']}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}">
   <div class="ihead">
-    <label class="acc{' sugg' if it.get('accept_default') else ''}"><input type="checkbox" class="accept" aria-describedby="{it['id']}-t"> Accept</label>
-    <label class="rej{'' if it.get('accept_default') else ' sugg'}"><input type="checkbox" class="reject" aria-describedby="{it['id']}-t"> Reject</label>
-    <span class="iid" id="{it['id']}-t">{it['id']}</span>{'<span class="badge human">your comment</span>' if human else ''}
+    <label class="acc{' sugg' if it.get('accept_default') and not human else ''}"><input type="checkbox" class="accept" aria-describedby="{it['id']}-t"{dis}> Accept</label>
+    <label class="rej{' sugg' if not it.get('accept_default') and not human else ''}"><input type="checkbox" class="reject" aria-describedby="{it['id']}-t"{dis}> Reject</label>
+    <span class="iid" id="{it['id']}-t">{it['id']}</span>{'<span class="badge human">human</span>' if human else ''}{applied}
     <span class="kind">{it.get('kind', '')}. {html.escape(kind)}</span>
     <span class="badge {it.get('verdict', 'valid')}">{it.get('verdict', 'valid')}</span>
     <span class="conf">confidence: {it.get('confidence', '')}</span>
@@ -108,6 +126,7 @@ def item_html(it, notes_url):
   <div class="problem"><b>{'My answer' if human else 'Problem'}:</b> {md(it.get('problem', ''), notes_url)}</div>
   <div class="change"><b>{label}:</b> {md(it.get('change', ''), notes_url)}</div>
   {also}
+  {changed}
 </section>"""
 
 
@@ -146,6 +165,14 @@ h2 { font: 600 1.15rem/1.3 system-ui, sans-serif; margin: 2rem 0 .6rem; padding-
 .badge.valid { background: var(--okbg); color: var(--ok); }
 .badge.doubtful { background: var(--warnbg); color: var(--warn); }
 .badge.human { background: var(--qbg); color: var(--q); }
+.badge.applied { background: #1f7a4d; color: #fff; }
+.changed { font-size: .93rem; color: var(--dim); overflow-wrap: anywhere; }
+.rounds { font: 14px/1.4 system-ui, sans-serif; margin: .6rem 0 1rem; }
+.rounds td, .rounds th { vertical-align: top; text-align: left; }
+.rounds ul { margin: 0; padding-left: 1.1rem; }
+#stale { display: none; background: #a3261b; color: #fff; padding: .4rem 1.2rem; font: 600 14px/1.4 system-ui, sans-serif; }
+#stale.on { display: block; }
+.item.applied .acc, .item.applied .rej, .item.applied input { cursor: default; }
 .yours { background: var(--qbg); border-radius: 6px; padding: .35rem .7rem; margin: .4rem 0; }
 .conf, .runs { color: var(--dim); font-size: 13px; }
 .loc { font: 13px/1.4 system-ui, sans-serif; color: var(--dim); margin: .35rem 0 .2rem; }
@@ -190,7 +217,6 @@ JS = r"""
   let local = null; try { local = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
   for (const src of [file, local].filter(Boolean).sort((a, b) => (a.updated || '').localeCompare(b.updated || '')))
     state.decisions = upgrade(src.decisions), state.updated = src.updated;
-  const undecided = () => items.filter(it => !state.decisions[it.dataset.id]);
   const paint = () => {
     let a = 0, r = 0;
     items.forEach(it => { const d = state.decisions[it.dataset.id];
@@ -198,33 +224,56 @@ JS = r"""
       it.classList.toggle('rejected', d === 'reject'); it.classList.toggle('undecided', !d);
       if (d === 'accept') a++; if (d === 'reject') r++; });
     const u = items.length - a - r;
-    document.getElementById('count').textContent = `${a} accepted, ${r} rejected`;
+    const ap = items.filter(it => it.classList.contains('applied')).length;
+    document.getElementById('count').textContent = `${a} accepted, ${r} rejected, ${ap} in the notes`;
     const todo = document.getElementById('todo');
     todo.textContent = u ? `${u} undecided` : 'All items decided'; todo.classList.toggle('done', !u);
     applyFilter();
   };
-  // step through the undecided items
+  // step through the items that the current filter shows (J next, K previous)
+  let cur = -1, moved = false;
+  for (const ev of ['wheel', 'touchmove']) addEventListener(ev, () => moved = true, {passive: true});
+  addEventListener('keydown', e => { if ([' ', 'PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown'].includes(e.key)) moved = true; });
+  const shown = () => items.filter(it => !it.classList.contains('hidden'));
+  const showPos = () => { const n = shown().length;
+    document.getElementById('pos').textContent = cur >= 0 && cur < n ? `${cur + 1} of ${n}` : `– of ${n}`; };
   function step(dir) {
-    const list = undecided().filter(it => !it.classList.contains('hidden'));
+    const list = shown();
     if (!list.length) return;
-    const y = window.scrollY + 80;
+    // the sticky bar wraps to 1-3 rows: measure it, and put each item just below it
+    const off = document.getElementById('bar').getBoundingClientRect().height + 12;
+    const y = window.scrollY + off;
     const tops = list.map(it => it.getBoundingClientRect().top + window.scrollY);
-    let k = dir > 0 ? tops.findIndex(t => t > y + 5) : tops.map((t, i) => [t, i]).filter(([t]) => t < y - 5).map(([, i]) => i).pop();
-    if (k === -1 || k === undefined) k = dir > 0 ? 0 : list.length - 1;
-    const it = list[k];
-    window.scrollTo({top: tops[k] - 70, behavior: 'smooth'});
+    let k;
+    // step from the item shown last, unless the reader has scrolled away from it; then from the scroll position
+    if (cur >= 0 && cur < list.length && (!moved || (r => r.top >= off - 20 && r.top < innerHeight - 40)(list[cur].getBoundingClientRect()))) k = cur + dir;
+    else k = dir > 0 ? tops.findIndex(t => t > y + 5) : tops.map((t, i) => [t, i]).filter(([t]) => t < y - 5).map(([, i]) => i).pop();
+    if (k === -1 || k === undefined || k >= list.length) k = dir > 0 ? 0 : list.length - 1;
+    if (k < 0) k = list.length - 1;
+    const it = list[k]; cur = k; moved = false; showPos();
+    // the first item of a section: show its heading too
+    const h = it.previousElementSibling, head = h && h.tagName === 'H2' && !h.classList.contains('hidden') ? h : null;
+    const top = head ? head.getBoundingClientRect().top + window.scrollY : tops[k];
+    window.scrollTo({top: top - off, behavior: 'smooth'});
     it.classList.add('flash'); setTimeout(() => it.classList.remove('flash'), 1200);
   }
   document.getElementById('prev').addEventListener('click', () => step(-1));
   document.getElementById('next').addEventListener('click', () => step(1));
+  document.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    const t = e.target; if (t.closest && t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+    if (e.key === 'j' || e.key === 'J') { step(1); e.preventDefault(); }
+    else if (e.key === 'k' || e.key === 'K') { step(-1); e.preventDefault(); }
+  });
   // filters
   let filter = 'all', kind = '';
   function applyFilter() {
     items.forEach(it => { const on = state.decisions[it.dataset.id];
-      const show = (filter === 'all' || (filter === 'acc' && on === 'accept') || (filter === 'rej' && on === 'reject') || (filter === 'und' && !on) ||
-                    (filter === 'q' && it.classList.contains('question')) || (filter === 'human' && it.classList.contains('human')) || (filter === 'doubt' && it.classList.contains('doubtful')))
+      const show = (filter === 'all' || (filter === 'acc' && on === 'accept') || (filter === 'rej' && on === 'reject') || (filter === 'und' && !on) || (filter === 'toapply' && on === 'accept' && !it.classList.contains('applied')) ||
+                    (filter === 'q' && it.classList.contains('question')) || (filter === 'human' && it.classList.contains('human')) || (filter === 'ai' && !it.classList.contains('human')) || (filter === 'doubt' && it.classList.contains('doubtful')))
                    && (!kind || it.dataset.kind === kind);
       it.classList.toggle('hidden', !show); });
+    cur = -1; if (document.getElementById('pos')) showPos();
     document.querySelectorAll('h2[data-sec]').forEach(h => {
       const any = items.some(it => it.dataset.sec === h.dataset.sec && !it.classList.contains('hidden'));
       h.classList.toggle('hidden', !any); });
@@ -269,10 +318,10 @@ JS = r"""
     say('Decisions copied to the clipboard', true); });
   document.getElementById('all').addEventListener('click', () => {
     if (!confirm('Accept every item? This replaces every Reject.')) return;
-    items.forEach(it => state.decisions[it.dataset.id] = 'accept'); paint(); write(); });
+    items.filter(it => !it.classList.contains('applied')).forEach(it => state.decisions[it.dataset.id] = 'accept'); paint(); write(); });
   document.getElementById('clear').addEventListener('click', () => {
     if (!confirm('Clear every Accept and Reject?')) return;
-    state.decisions = {}; paint(); write(); });
+    items.filter(it => !it.classList.contains('applied')).forEach(it => delete state.decisions[it.dataset.id]); paint(); write(); });
   // Accept and Reject exclude each other; a click on the checked box clears the item
   const choose = (id, v, on) => { if (on) state.decisions[id] = v; else delete state.decisions[id]; paint(); write(); };
   items.forEach(it => { const id = it.dataset.id;
@@ -282,24 +331,72 @@ JS = r"""
   idbGet(STEM).then(async h => { if (h) { dir = h; const p = await h.queryPermission({mode: 'readwrite'});
       say(p === 'granted' ? '✓ Folder connected' : 'Not saved to file: ' + ASK, p === 'granted'); }
     else say(file ? 'Loaded ' + STEM + '.decisions.js' : 'Not saved to file yet', !!file); });
+  // a rebuilt page writes <stem>.build.js; load it again when the tab gets focus, and compare
+  const checkBuild = () => { const sc = document.createElement('script');
+    sc.src = STEM + '.build.js?t=' + Date.now();
+    sc.onload = () => { const latest = window.REVIEW_BUILD_LATEST;
+      document.getElementById('stale').classList.toggle('on', !!latest && latest !== document.body.dataset.build); sc.remove(); };
+    sc.onerror = () => sc.remove(); document.head.appendChild(sc); };
+  addEventListener('focus', checkBuild); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
+  setInterval(checkBuild, 30000);
   paint();
 })();
 """
+
+
+def read_decisions(jp, items):
+    """The author's decisions, id -> 'accept' | 'reject'. Pages before 2026-12-19 saved true/false for
+    every item; a value equal to the suggestion was not a choice and is dropped."""
+    f = jp.with_name(jp.stem + ".decisions.js")
+    if not f.exists():
+        return None
+    raw = json.loads(re.sub(r"^window\.REVIEW_DECISIONS\s*=\s*|;\s*$", "", f.read_text().strip()))["decisions"]
+    default = {it["id"]: bool(it.get("accept_default")) for it in items}
+    out = {}
+    for k, v in raw.items():
+        if isinstance(v, bool):
+            v = None if k in default and v == default[k] else ("accept" if v else "reject")
+        if v in ("accept", "reject"):
+            out[k] = v
+    return out
+
+
+def fingerprint(it):
+    """What the author decided on: the item as shown, without the 'applied' mark."""
+    keep = {k: it.get(k) for k in ("quote", "action", "change", "also", "problem", "comment")}
+    return hashlib.sha256(json.dumps(keep, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
 def build(json_path):
     data, root = load(json_path)
     jp = Path(json_path).resolve()
     stem = jp.stem  # <unit>_<stamp>_claude-review
-    saved = jp.with_name(stem + ".decisions.js")
-    if saved.exists():
-        ids = {it["id"] for it in data["items"]}
-        old = json.loads(re.sub(r"^window\.REVIEW_DECISIONS\s*=\s*|;\s*$", "", saved.read_text().strip()))["decisions"]
-        lost = sorted(set(old) - ids)
-        if lost:
-            sys.exit(f"{saved.name} has decisions for items not in {jp.name}: {lost}. "
-                     "Item ids of a round must not change; a new review of a new version gets a new stamp (<unit>_<new stamp>_claude-review.json).")
+    dec = read_decisions(jp, data["items"]) or {}
+    ids = {it["id"] for it in data["items"]}
+    lost = sorted(set(dec) - ids)
+    if lost:
+        sys.exit(f"{stem}.decisions.js has decisions for items not in {jp.name}: {lost}. "
+                 "Item ids of a round must not change; a new review of a new version gets a new stamp (<unit>_<new stamp>_claude-review.json).")
+    # A decided item is frozen: the text that the author accepted or rejected must not change.
+    # <stem>.shown.json keeps the fingerprint of every item as last built.
+    shown_f = jp.with_name(stem + ".shown.json")
+    shown = json.loads(shown_f.read_text()) if shown_f.exists() else {}
+    changed = [it["id"] for it in data["items"] if it["id"] in dec and it["id"] in shown and shown[it["id"]] != fingerprint(it)]
+    if changed:
+        sys.exit(f"Items already decided by the author were changed: {changed}. Restore them. To propose "
+                 "a new version, add a new item (id <old id>-r1) that says which item it replaces.")
+    shown_f.write_text(json.dumps({it["id"]: fingerprint(it) for it in data["items"]}, indent=1) + "\n")
     out = jp.with_suffix(".html")
+    built = subprocess.run(["date", "+%Y-%m-%d %H:%M:%S %Z"], capture_output=True, text=True,
+                           env={"TZ": "America/New_York"}).stdout.strip()
+    jp.with_name(stem + ".build.js").write_text(f"window.REVIEW_BUILD_LATEST = {json.dumps(built)};\n")
+    rows = []
+    for r in data.get("rounds", []):
+        checks = "".join(f"<li>{html.escape(c)}</li>" for c in r.get("checks", []))
+        rows.append(f"<tr><td>{html.escape(r.get('date', ''))}</td><td><code>{html.escape(r.get('site_commit', ''))}</code></td>"
+                    f"<td>{len(r.get('items', []))}: {html.escape(', '.join(r.get('items', [])))}</td><td><ul>{checks}</ul></td></tr>")
+    rounds_html = ("<h2>Rounds applied to the notes</h2><table class=\"rounds\"><tr><th>Date</th><th>Site commit</th>"
+                   "<th>Items</th><th>Checks</th></tr>" + "".join(rows) + "</table>") if rows else ""
     katex = Path("../course_site/static/katex")  # relative to notes_pdf/
     items = data["items"]
     n_valid = sum(it.get("verdict") == "valid" and it.get("action") != "question" for it in items)
@@ -322,11 +419,13 @@ def build(json_path):
 <script src="{katex}/katex.min.js"></script>
 <script src="{stem}.decisions.js" onerror="void 0"></script>
 <style>{CSS}</style></head>
-<body data-stem="{stem}">
+<body data-stem="{stem}" data-build="{built}">
+<div id="stale" role="alert">This page was rebuilt after you opened it. Reload it (Cmd+R) to see the new version; your choices and notes are kept.</div>
 <div id="bar"><div class="in">
   <span id="todo" aria-live="polite"></span>
-  <button id="prev" title="Previous undecided item" aria-label="Previous undecided item">◀</button>
-  <button id="next" title="Next undecided item" aria-label="Next undecided item">▶</button>
+  <button id="prev" title="Previous item in this view (K)" aria-label="Previous item in this view">◀</button>
+  <span id="pos" aria-live="polite"></span>
+  <button id="next" title="Next item in this view (J)" aria-label="Next item in this view">▶</button>
   <span id="count"></span>
   <button id="all">Accept all</button>
   <button id="clear">Clear all</button>
@@ -336,7 +435,9 @@ def build(json_path):
   <button data-filter="rej" aria-pressed="false">Rejected</button>
   <button data-filter="doubt" aria-pressed="false">Doubtful</button>
   <button data-filter="q" aria-pressed="false">Questions</button>
-  <button data-filter="human" aria-pressed="false">Your comments</button>
+  <button data-filter="toapply" aria-pressed="false">Accepted, not in the notes</button>
+  <button data-filter="human" aria-pressed="false">Human</button>
+  <button data-filter="ai" aria-pressed="false">AI</button>
   <select id="kind" aria-label="Kind of problem"><option value="">All kinds</option>{kind_opts}</select>
   <button id="connect">Connect folder</button>
   <button id="copy">Copy decisions</button>
@@ -348,8 +449,10 @@ def build(json_path):
   <li><b>Notes:</b> <code>{html.escape(data['notes_file'])}</code> at commit <code>{html.escape(data.get('notes_commit', ''))}</code>; line numbers refer to it.</li>
   <li><b>Reviewer:</b> {html.escape(data.get('reviewer', ''))}, {html.escape(data.get('reviewed_on', ''))}. Numbers: <code>{html.escape(data.get('numbers_script', ''))}</code>.</li>
   <li><b>Items:</b> {len(items)}: {n_valid} valid, {n_doubt} doubtful, {n_q} question{'' if n_q == 1 else 's'}.</li>
-  <li><b>How to use:</b> check Accept or Reject on every item. An accepted item will be applied. Every item starts undecided; the colored box is Claude's suggestion (green: accept, red: reject). ◀ ▶ go to the undecided items. The review is complete when every item is accepted or rejected and every note is marked Reviewed. To change a proposal or answer a question, add a note to the item (hover, then the gold +). In Chrome, click "Connect folder" once and choose the folder that holds this page, <code class="folder">notes_pdf</code>: every change is then saved to <code>{stem}.decisions.js</code> there. The section links open your preview on port 1313.</li>
+  <li><b>Page built:</b> {built}. If this page is rebuilt while it is open, a red bar asks you to reload it.</li>
+  <li><b>How to use:</b> check Accept or Reject on every item. An accepted item will be applied. Every item starts undecided; the colored box is Claude's suggestion (green: accept, red: reject). ◀ ▶, or the keys J and K, go through the items that the current filter shows. The review is complete when every item is accepted or rejected and every note is marked Reviewed. To change a proposal or answer a question, add a note to the item (hover, then the gold +). In Chrome, click "Connect folder" once and choose the folder that holds this page, <code class="folder">notes_pdf</code>: every change is then saved to <code>{stem}.decisions.js</code> there. The section links open your preview on port 1313.</li>
 </ul>
+{rounds_html}
 {''.join(body)}
 </main>
 <script>{JS}</script>
@@ -364,21 +467,19 @@ def build(json_path):
 def decisions(json_path):
     data, _ = load(json_path)
     jp = Path(json_path).resolve()
-    f = jp.with_name(jp.stem + ".decisions.js")
-    saved = {}
-    if f.exists():
-        saved = json.loads(re.sub(r"^window\.REVIEW_DECISIONS\s*=\s*|;\s*$", "", f.read_text().strip()))["decisions"]
-    else:
-        print(f"No {f.name}: every item is undecided.")
+    saved = read_decisions(jp, data["items"])
+    if saved is None:
+        print(f"No {jp.stem}.decisions.js: every item is undecided.")
+        saved = {}
     groups = {"accept": [], "reject": [], None: []}
     for it in data["items"]:
-        v = saved.get(it["id"])
-        if isinstance(v, bool):  # older pages: a value equal to the suggestion was not a choice
-            v = None if v == bool(it.get("accept_default")) else ("accept" if v else "reject")
-        groups[v if v in ("accept", "reject") else None].append(
-            f"{it['id']} ({it.get('action')}, line {it.get('line')}): {it.get('section')}")
+        mark = f" [in the notes, {it['applied']}]" if it.get("applied") else ""
+        groups[saved.get(it["id"])].append(
+            f"{it['id']} ({it.get('action')}, line {it.get('line')}): {it.get('section')}{mark}")
     for k, name in (("accept", "Accepted"), ("reject", "Rejected"), (None, "Undecided")):
         print(f"{name} ({len(groups[k])}):" + "".join("\n  " + x for x in groups[k]))
+    todo = [it["id"] for it in data["items"] if saved.get(it["id"]) == "accept" and not it.get("applied")]
+    print(f"Accepted, not yet in the notes: {todo or 'none'}")
     nf = jp.with_name(jp.stem + ".notes.js")
     open_notes = []
     if nf.exists():
@@ -391,10 +492,49 @@ def decisions(json_path):
                                  "accepted or rejected and every note is reviewed."))
     print("Notes on items: python3 ~/.claude/skills/html-notes/scripts/resolve_notes.py "
           f"{jp.with_suffix('.html')} list --all")
+    return done
+
+
+def mark_applied(commit, json_path, checks=()):
+    """After the accepted items are in notes.md (site commit <commit>), mark them on the page."""
+    jp = Path(json_path).resolve()
+    data = json.loads(jp.read_text())
+    if not decisions(json_path):
+        sys.exit("The review is not complete: nothing marked.")
+    dec = read_decisions(jp, data["items"]) or {}
+    new = [it["id"] for it in data["items"] if dec.get(it["id"]) == "accept" and not it.get("applied")]
+    for it in data["items"]:
+        if it["id"] in new:
+            it["applied"] = commit
+    if new:
+        today = subprocess.run(["date", "+%Y-%m-%d %H:%M %Z"], capture_output=True, text=True,
+                               env={"TZ": "America/New_York"}).stdout.strip()
+        data.setdefault("rounds", []).append({"date": today, "site_commit": commit, "items": new, "checks": list(checks)})
+    no_files = [i for i in new if not next(it for it in data["items"] if it["id"] == i).get("also_changed")]
+    if no_files:
+        print(f"note: no also_changed for {no_files} (only notes.md changed, or not yet recorded)")
+    jp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    print(f"marked {len(new)} items as in the notes at {commit}: {new}")
+    build(json_path)
 
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if not args:
         sys.exit(__doc__)
-    (decisions if "--decisions" in sys.argv else build)(args[0])
+    if "--applied" in sys.argv:
+        argv, checks, rest = sys.argv[1:], [], []
+        i = 0
+        while i < len(argv):
+            if argv[i] == "--check":
+                checks.append(argv[i + 1]); i += 2
+            else:
+                rest.append(argv[i]); i += 1
+        pos = [a for a in rest if not a.startswith("--")]
+        if len(pos) != 2:
+            sys.exit('usage: review_html.py --applied <site commit> [--check "<check and result>" ...] <items.json>')
+        mark_applied(pos[0], pos[1], checks)
+    elif "--decisions" in sys.argv:
+        decisions(args[0])
+    else:
+        build(args[0])

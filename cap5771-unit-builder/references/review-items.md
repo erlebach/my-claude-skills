@@ -35,10 +35,14 @@ The generator `~/.claude/skills/cap5771-unit-builder/scripts/review_html.py` tur
 ```
 
 - `id`: unit tag and a two-digit number, in line order (`M3U1-07`). It never changes once the author has seen the file. An answer to an author's PDF comment gets an id with H and the comment's number: `M3U1-H07`.
-- `source`: `claude` (a finding of the automated review; the default) or `human` (Claude's answer to one of the author's PDF comments). A `human` item also has `page` (the PDF page) and `comment` (the author's comment, quoted); its `problem` holds Claude's answer.
+- `source`: `claude` (a finding of the automated review; the default) or `human` (Claude's answer to one of the author's PDF comments; labeled "human" on the page, with no suggested box). A `human` item also has `page` (the PDF page) and `comment` (the author's comment, quoted); its `problem` holds Claude's answer.
 - `kind`: 1 to 18 from the checklist (`references/review-checklist.md`); 14 is "other".
-- `quote`: a verbatim substring of the current `notes.md` (the generator checks it). For an insertion, the text just before the new text.
+- `quote`: a verbatim substring of `notes.md` at `notes_commit`, the reviewed version (the generator checks it with `git show`). For an insertion, the text just before the new text.
 - `action`: `replace` (the quote becomes `change`), `insert-after` (`change` is inserted after the quote's paragraph), or `question` (a question for the author; `change` holds the question, with the recommended answer first and its reason).
 - `verdict`: `valid` (a careful teacher would want it fixed) or `doubtful` (arguable or minor).
 - `accept_default`: Claude's suggestion, `true` (accept) for valid items, `false` (reject) for doubtful items and questions. The page starts every item undecided and colors the suggested box. The author checks Accept or Reject on each item.
+- `applied`: set by `review_html.py --applied <site commit>`, never by hand: the site commit that put the item into `notes.md`.
+- `also_changed`: the other files that changed with the item when it was applied (panels, slides, explainers, interactive, practice quiz, build sources), as paths from the workspace folder. Written by Claude before `--applied`.
+- Top level `rounds`: one entry per `--applied` run, with `date`, `site_commit`, `items` and `checks` (each check and its result). The page shows it as the table "Rounds applied to the notes".
+- `change_before`: the earlier proposal of an undecided item that Claude revised after a note. A decided item is never revised; a new item `<id>-r1` replaces it.
 - Every number in `change` comes from the numbers script.

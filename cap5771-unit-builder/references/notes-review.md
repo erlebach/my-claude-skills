@@ -51,7 +51,7 @@ The files are in the skill: the checklist with examples `references/review-check
     ```
 
     It writes `notes_pdf/<stem>_claude-review.html` and adds the `html-notes` layer (it keeps an existing `<stem>_claude-review.notes.js`). The math uses the site's local KaTeX. Open the page in a browser at 1440 px and 390 px before you give it to the author.
-5. **The author decides.** Each item has an Accept box and a Reject box, which exclude each other. Every item starts undecided; Claude's suggestion (`accept_default`) colors one box, green for Accept and red for Reject (author, 2026-12-19). An accepted item will be applied. ◀ ▶ in the top bar go to the undecided items; "Accept all" and "Clear all" set every item at once. In Chrome, the author clicks "Connect folder" once and chooses the folder that holds the page (`notes_pdf/`; the page names it, and refuses another folder); every change is then saved to `notes_pdf/<stem>_claude-review.decisions.js` (and kept in the browser's localStorage). The author comments on an item with a note.
+5. **The author decides.** Each item has an Accept box and a Reject box, which exclude each other. Every item starts undecided; Claude's suggestion (`accept_default`) colors one box, green for Accept and red for Reject (author, 2026-12-19). An accepted item will be applied. ◀ ▶ in the top bar, or the keys J and K, go through the items that the current filter shows, with "n of N" between them; the filters "Undecided", "Human", "AI" and "Accepted, not in the notes" set the scope. "Accept all" and "Clear all" set every item that is not yet in the notes. In Chrome, the author clicks "Connect folder" once and chooses the folder that holds the page (`notes_pdf/`; the page names it, and refuses another folder); every change is then saved to `notes_pdf/<stem>_claude-review.decisions.js` (and kept in the browser's localStorage). The author comments on an item with a note.
 6. **Read the decisions and the notes:**
 
     ```bash
@@ -60,7 +60,11 @@ The files are in the skill: the checklist with examples `references/review-check
     ```
 
     A note on an item overrides its proposal. The `--decisions` output ends with "Review complete: yes" only when every item is accepted or rejected and every note is reviewed. Pages built before 2026-12-19 saved `true`/`false` for every item; the page and the reader keep only the values that differ from the suggestion.
-7. **Apply** the accepted items, only when the page has no unresolved note (see "Rules"), then follow steps 7 to 10 of "The steps" below (derived files, record, verify, close). Mark each note with `resolve_notes.py … mark <id> fixed|answered|declined "…"`.
+7. **Apply** the accepted items, only when the page has no unresolved note (see "Rules"), then follow steps 7 to 10 of "The steps" below (derived files, record, verify, close). After the site commit, record the round:
+    1. Give each applied item that changed other files an `also_changed` list in `<stem>_claude-review.json`: the paths, from the workspace folder, of the panels, slides, explainers, interactive, practice quiz and build sources that changed with it.
+    2. Run `review_html.py --applied <site commit> --check "<check and result>" … <stem>_claude-review.json`, with one `--check` for each check of step 9 of "The steps" and its result.
+
+    Each applied item then shows "✓ in the notes (<commit>)" and its other files, and its boxes are locked. The round, with its date, commit, items and checks, goes into the table "Rounds applied to the notes" at the top of the page. Mark each note with `resolve_notes.py … mark <id> fixed|answered|declined "…"`.
 8. **Never renumber items** after the author has opened the page: the decisions are keyed by `id`. To add items, give them new ids and rebuild; the notes layer and the decisions are kept.
 
 ## The steps
@@ -87,7 +91,7 @@ Do them in this order. Steps 1 to 5 change no file of the site. The author appro
 4. **Check the disputed points and compute the numbers.**
     - Check each point that the author disputes against the extracted textbook text (`pdftotext -layout`). Mark text from your own knowledge as "own knowledge".
     - Compute every new number in `build/module-NN/unitK_review_numbers.py`, where NN is the module folder of the notes and K the unit's number in `module-NN/_index.md`. Reuse the data and functions of the module's `unit_numbers.py`. Example: `build/module-03/unit1_review_numbers.py`.
-5. **Add the answers to the review page.** Each PDF comment becomes an item of `<stem>_claude-review.json` with `source: "human"`, id `<TAG>-H<comment number>`, `page`, `comment`, the `quote` from the notes, the answer in `problem`, and the proposed change, in plain technical English. A decision for the author is an item with `action: "question"`, the recommended answer first with its reason. Rebuild the page; the author's earlier choices and notes stay. (Before 2026-12-19, the answers went into `notes_pdf/<stem>.md` in the form below.)
+5. **Add the answers to the review page.** Each PDF comment becomes an item of `<stem>_claude-review.json` with `source: "human"`, id `<TAG>-H<comment number>`, `page`, `comment`, the `quote` from the notes, the answer in `problem`, and the proposed change, in plain technical English. The page labels it "human", and it starts undecided like every item. It has no colored box: Claude's answer is a proposal for the author to judge. A decision for the author is an item with `action: "question"`, the recommended answer first with its reason. Rebuild the page; the author's earlier choices and notes stay. (Before 2026-12-19, the answers went into `notes_pdf/<stem>.md` in the form below.)
 6. **The author decides on the page:** checkboxes, and notes on the items. Read the choices and the notes as in step 6 of "The automated review". (Before 2026-12-19, the decisions were asked one at a time with `AskUserQuestion`.)
 7. **Apply the changes,** first to `notes.md`, then to each file made from the notes:
     - the rail panels (`section-NN-*.yaml`) and `vocabulary.yaml`;
@@ -144,6 +148,9 @@ The old answers files are `notes_pdf/<stem>_human-review_answers.md`. Their per-
 
 ## Rules
 
+- **Only the review page changes `notes.md`** (author, 2026-12-20). A change goes into `notes.md` only as an accepted item of `<stem>_claude-review.html`. This holds for comments on a PDF print, for notes and for requests in the chat. Each becomes an item on the page first. The only exception is an explicit instruction of the author to change `notes.md` directly.
+- **A decision is never changed by Claude** (author, 2026-12-20). Items are only appended: new items get new ids and start undecided, and the decisions and the text of the decided items stay as they are. `review_html.py` keeps the fingerprint of every item as shown in `<stem>_claude-review.shown.json`, and it stops if the text of a decided item has changed since the author saw it. To propose a new version of a decided item, add an item `<id>-r1` that says which item it replaces.
+- **Applied items are marked** (author, 2026-12-20). After the accepted items are in `notes.md` and the site is committed, run `review_html.py --applied <site commit> <stem>_claude-review.json`. Only a complete review is marked. The page shows "✓ in the notes (<commit>)" on each applied item and locks its boxes, and its filter "Accepted, not in the notes" lists what is left. Commit `<stem>_claude-review.shown.json` and `<stem>_claude-review.build.js` with the page. `build.js` holds the time of the last build: an open page that is older shows a red bar that asks the author to reload it.
 - **`notes.md` is not changed while its review page has unresolved notes** (author, 2026-12-19). This holds for `notes.md` and for every file made from it. A resolved note is a reviewed note: the author has marked it **Reviewed** on the page. Claude's mark (`fixed`, `answered` or `declined`) does not resolve a note, although the `html-notes` layer calls such a note "resolved". A note that is open, queued **For AI**, or answered by Claude but not yet reviewed is unresolved. A reply from the author opens the note again. Before you change `notes.md` for a review, list the unresolved notes:
 
     ```bash
@@ -151,7 +158,7 @@ The old answers files are `notes_pdf/<stem>_human-review_answers.md`. Their per-
     ```
 
     `review_html.py --decisions` prints the same list, and also the undecided items. The review is complete, and `notes.md` can change, only when every item is accepted or rejected and every note is reviewed. If the list is not empty, do not change `notes.md`. Answer the notes on the review page instead:
-    1. Revise the item's `change` in `<stem>_claude-review.json`. Keep the item's `id`, put the old proposal in `change_before`, and end `problem` with "(Proposal revised after your note #N.)".
+    1. If the item is still undecided, revise its `change` in `<stem>_claude-review.json`. Keep the item's `id`, put the old proposal in `change_before`, and end `problem` with "(Proposal revised after your note #N.)". If the author has already accepted or rejected it, do not change it (see the next rule). Add a new item `<id>-r1` instead, which says which item it replaces.
     2. Compute each new number in the review numbers script.
     3. Rebuild the page with `review_html.py`. Back up `<stem>_claude-review.notes.js` first, and confirm afterwards that the file has not changed.
     4. Mark each note with `resolve_notes.py … mark`: `fixed` when the proposal changed, `answered` when it did not.
