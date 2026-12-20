@@ -2,9 +2,9 @@
 
 A unit's notes get two reviews, in this order (author's decision, 2026-12-19):
 
-1. **An automated review by Claude** (section "The automated review" below). Its result is an HTML review page, `notes_pdf/<stem>_claude-review.html`, one page per version of the notes: one item per problem, each with an "Accept" checkbox, and the author's `html-notes` layer for comments.
+1. **An automated review by Claude** (section "The automated review" below). Its result is an HTML review page, `notes_pdf/<module>-<unit>_review.html`, one page per version of the notes: one item per problem, each with an "Accept" checkbox, and the author's `html-notes` layer for comments.
 2. **The author's own reading.** The author reads the notes and the review page. The author's own comments come in one of two forms:
-    - **An annotated PDF** in `notes_pdf/`, printed from the notes page of the site and saved as `notes_pdf/<stem>_human-review.pdf` (see "File names" below). Follow "The steps" below.
+    - **An annotated PDF** in `notes_pdf/`, printed from the notes page of the site and saved as `notes_pdf/<module>-<unit>_<stamp>_human-review.pdf` (see "File names" below). Follow "The steps" below.
     - **Comments on the review page,** with the notes layer, on any item.
 
 Claude's answers to the author's PDF comments are added to the same page, as items with `source: "human"` (author's decision, 2026-12-19). The author decides on them with the same checkboxes. No answers `.md` file is written any more: `notes.md` is the only Markdown file of a review. The answers files of the first three reviews (`*_human-review_answers.md`) and comments in Marked 3 belong to the old process.
@@ -17,52 +17,56 @@ The PDF procedure was used on three units (2026-12-15 to 2026-12-18): Module 2 u
 
 Do it before the author reads the notes.
 
-**File names.** Every file of a review starts with the same stem, `<unit>_<stamp>`. `<unit>` is the unit's folder name with each hyphen replaced by an underscore (`decision-trees` gives `decision_trees`). `<stamp>` is the commit time of the version of `notes.md` that the review is about, in the format `YYYY-MM-DD_HHhMMmEST`:
-
-```bash
-TZ=America/New_York git -C course_site log -1 --date=format-local:'%Y-%m-%d_%Hh%MmEST' --format=%cd -- content/modules/module-NN/<unit-folder>/notes.md
-```
-
-Commit the notes before a review, so that the stamp names the version. The files of one version:
+**File names** (author, 2026-12-20). Each unit has one review page for all its reviews. Its files start with `<module>-<unit>_review`, where `<module>` is the module folder and `<unit>` the unit folder, for example `module-02-data-preprocessing_review`. A unit folder name alone is not unique.
 
 | File | What it is |
 |---|---|
-| `<stem>_human-review.pdf` | the author's print of that version, with the author's comments |
-| `<stem>_claude-review.json` | the items: Claude's findings, then Claude's answers to the PDF comments (`source: "human"`) |
-| `<stem>_claude-review.html` | the review page |
-| `<stem>_claude-review.decisions.js`, `<stem>_claude-review.notes.js` | the author's choices and notes on the page |
+| `<module>-<unit>_review.json` | the rounds and the items: Claude's findings and Claude's answers to the PDF comments (`source: "human"`) |
+| `<module>-<unit>_review.html` | the review page |
+| `<module>-<unit>_review.decisions.js`, `<module>-<unit>_review.notes.js` | the author's choices and notes on the page |
+| `<module>-<unit>_review.shown.json`, `<module>-<unit>_review.build.js` | the fingerprints of the items as shown, and the time of the last build |
+| `<module>-<unit>_<stamp>_human-review.pdf` | an annotated print; `<stamp>` is the commit time of the printed version, `YYYY-MM-DD_HHhMMmEST` |
 
-For example, `decision_trees_2026-12-19_12h19mEST_human-review.pdf` and `decision_trees_2026-12-19_12h19mEST_claude-review.html` concern the notes of commit `d48612b`. A new version of the notes gets a new stamp, so a later review never writes into the files of an earlier one. The author's choices and notes belong to the item ids of their page: rebuild a page only to fix its display or to add items with new ids. The generator stops if a saved decision names an item that is no longer in the items file. Commit each annotated PDF in the workspace before you apply its comments.
+**Rounds and versions.** A round is a group of items about one version of `notes.md`: Claude's review of that version, the comments of a PDF printed from it, or both. Each round records two commits:
+
+- **reviewed:** the commit of `notes.md` that the items quote, with its date, the branches that contain it, and its version;
+- **applied:** the site commit that put the accepted items into the notes, with its date and branches.
+
+Each item names its round (`"round": "R2"`). Its quote and line number refer to that round's version, and the generator checks each quote with `git show` at that commit. Old rounds stay on the page as the record; the page opens on the latest round. A commit hash names a version on any branch, so the rounds work when the notes are not on `main`.
+
+**The version mark.** The site prints "Version of these notes: <12 hex digits>" under the title of every notes page: the first 12 digits of the SHA-256 of `notes.md` (`layouts/_partials/notes-version.html`). Every PDF print carries it. `review_html.py --new-round --pdf <PDF>` reads it from the PDF, finds the commit of `notes.md` with that version, and starts the round there. If no commit matches, the PDF was printed from uncommitted notes, and the script stops. So a PDF, its round and `notes.md` always match. Commit `notes.md` before a review or a print.
+
+The author's choices and notes belong to the item ids of the page: rebuild the page only to fix its display or to add items with new ids. The generator stops if a saved decision names an item that is no longer in the items file. Commit each annotated PDF in the workspace before you apply its comments. The pages built before 2026-12-20 were renamed; the items file lists their former names in `former_stems`, and the page still reads the choices saved under those names.
 
 The files are in the skill: the checklist with examples `references/review-checklist.md`, the items format `references/review-items.md`, and the generator `scripts/review_html.py`.
 
-1. **Record the version.** Commit the notes in `course_site/`, and note the short SHA (`notes_commit`). Line numbers in the review refer to it.
+1. **Record the version.** Commit the notes in `course_site/`. Then start the round: `review_html.py --new-round <module>-<unit>_review.json`. It records the last commit of `notes.md`, and stops if the file has uncommitted changes. Line numbers in the review refer to that version.
 2. **Review with a fresh agent,** not the one that wrote the notes, on the session's model. Give it:
     - the notes file, the unit's panels and vocabulary, its interactive, explainers and Python page source, the textbook PDF (`pdftotext -layout`), and the other units' notes (to propose links; exclude this unit's own folder from searches);
     - `references/review-checklist.md`, `references/review-items.md`, and the standing decisions (section "Decisions that carry over to every review" below);
     - the numbers script to write, `build/module-NN/unitK_auto_review_numbers.py`, which imports the unit's data module (`unit_numbers.py`, or `unit1_data.py` in Module 2 unit 1; look in `build/module-NN/README.md`).
 
-    It writes `notes_pdf/<stem>_claude-review.json`. A second reviewer, merged into the same file, raised recall by 6 points in the trial; use one when the author asks for a deeper review.
+    It writes `notes_pdf/<module>-<unit>_review.json`. A second reviewer, merged into the same file, raised recall by 6 points in the trial; use one when the author asks for a deeper review.
 3. **Check the items** with a second fresh agent: recompute each number from the script, drop wrong items, and set `verdict` (valid or doubtful). The generator checks that every quote is verbatim in the notes.
 4. **Build the page:**
 
     ```bash
-    uv run --no-project --with markdown python ~/.claude/skills/cap5771-unit-builder/scripts/review_html.py notes_pdf/<stem>_claude-review.json
+    uv run --no-project --with markdown python ~/.claude/skills/cap5771-unit-builder/scripts/review_html.py notes_pdf/<module>-<unit>_review.json
     ```
 
-    It writes `notes_pdf/<stem>_claude-review.html` and adds the `html-notes` layer (it keeps an existing `<stem>_claude-review.notes.js`). The math uses the site's local KaTeX. Open the page in a browser at 1440 px and 390 px before you give it to the author.
-5. **The author decides.** Each item has an Accept box and a Reject box, which exclude each other. Every item starts undecided; Claude's suggestion (`accept_default`) colors one box, green for Accept and red for Reject (author, 2026-12-19). An accepted item will be applied. ◀ ▶ in the top bar, or the keys J and K, go through the items that the current filter shows, with "n of N" between them; the filters "Undecided", "Human", "AI" and "Accepted, not in the notes" set the scope. "Accept all" and "Clear all" set every item that is not yet in the notes. In Chrome, the author clicks "Connect folder" once and chooses the folder that holds the page (`notes_pdf/`; the page names it, and refuses another folder); every change is then saved to `notes_pdf/<stem>_claude-review.decisions.js` (and kept in the browser's localStorage). The author comments on an item with a note.
+    It writes `notes_pdf/<module>-<unit>_review.html` and adds the `html-notes` layer (it keeps an existing `<module>-<unit>_review.notes.js`). The math uses the site's local KaTeX. Open the page in a browser at 1440 px and 390 px before you give it to the author.
+5. **The author decides.** Each item has an Accept box and a Reject box, which exclude each other. Every item starts undecided; Claude's suggestion (`accept_default`) colors one box, green for Accept and red for Reject (author, 2026-12-19). An accepted item will be applied. ◀ ▶ in the top bar, or the keys J and K, go through the items that the current filter shows, with "n of N" between them; the filters "Undecided", "Human", "AI" and "Accepted, not in the notes" set the scope. "Accept all" and "Clear all" set every item that is not yet in the notes. In Chrome, the author clicks "Connect folder" once and chooses the folder that holds the page (`notes_pdf/`; the page names it, and refuses another folder); every change is then saved to `notes_pdf/<module>-<unit>_review.decisions.js` (and kept in the browser's localStorage). The author comments on an item with a note.
 6. **Read the decisions and the notes:**
 
     ```bash
-    python3 ~/.claude/skills/cap5771-unit-builder/scripts/review_html.py --decisions notes_pdf/<stem>_claude-review.json
-    python3 ~/.claude/skills/html-notes/scripts/resolve_notes.py notes_pdf/<stem>_claude-review.html list --all
+    python3 ~/.claude/skills/cap5771-unit-builder/scripts/review_html.py --decisions notes_pdf/<module>-<unit>_review.json
+    python3 ~/.claude/skills/html-notes/scripts/resolve_notes.py notes_pdf/<module>-<unit>_review.html list --all
     ```
 
     A note on an item overrides its proposal. The `--decisions` output ends with "Review complete: yes" only when every item is accepted or rejected and every note is reviewed. Pages built before 2026-12-19 saved `true`/`false` for every item; the page and the reader keep only the values that differ from the suggestion.
 7. **Apply** the accepted items, only when the page has no unresolved note (see "Rules"), then follow steps 7 to 10 of "The steps" below (derived files, record, verify, close). After the site commit, record the round:
-    1. Give each applied item that changed other files an `also_changed` list in `<stem>_claude-review.json`: the paths, from the workspace folder, of the panels, slides, explainers, interactive, practice quiz and build sources that changed with it.
-    2. Run `review_html.py --applied <site commit> --check "<check and result>" … <stem>_claude-review.json`, with one `--check` for each check of step 9 of "The steps" and its result.
+    1. Give each applied item that changed other files an `also_changed` list in `<module>-<unit>_review.json`: the paths, from the workspace folder, of the panels, slides, explainers, interactive, practice quiz and build sources that changed with it.
+    2. Run `review_html.py --applied <site commit> --check "<check and result>" … <module>-<unit>_review.json`, with one `--check` for each check of step 9 of "The steps" and its result.
 
     Each applied item then shows "✓ in the notes (<commit>)" and its other files, and its boxes are locked. The round, with its date, commit, items and checks, goes into the table "Rounds applied to the notes" at the top of the page. Mark each note with `resolve_notes.py … mark <id> fixed|answered|declined "…"`.
 8. **Never renumber items** after the author has opened the page: the decisions are keyed by `id`. To add items, give them new ids and rebuild; the notes layer and the decisions are kept.
@@ -77,7 +81,7 @@ Do them in this order. Steps 1 to 5 change no file of the site. The author appro
     for f in notes_pdf/*.pdf; do echo "$f: $(uv run -q --no-project --with pymupdf python ~/.claude/skills/cap5771-unit-builder/scripts/pdf_comments.py "$f" | tail -1)"; done
     ```
 
-    A PDF to review, `<stem>_human-review.pdf`, has 1 or more items, and its comments are not yet items (`source: "human"`) of `<stem>_claude-review.json`. Many PDFs in the folder are prints with no marks ("0 items"). If the PDF that the author names has 0 items, or no PDF is left to review, stop and tell the author. Do not review an unmarked print. If more than one PDF is left, ask the author which one is next.
+    A PDF to review, `<module>-<unit>_<stamp>_human-review.pdf` (or an older `<unit>_<stamp>_human-review.pdf`), has 1 or more items, and its comments are not yet items (`source: "human"`) of `<module>-<unit>_review.json`. Start its round with `review_html.py --new-round --pdf <PDF> <module>-<unit>_review.json`; this also checks that the PDF shows a committed version. Many PDFs in the folder are prints with no marks ("0 items"). If the PDF that the author names has 0 items, or no PDF is left to review, stop and tell the author. Do not review an unmarked print. If more than one PDF is left, ask the author which one is next.
 1. **Read the comments.**
     - PDF: run the bundled script. It lists every mark in page order, numbered from 1, with the text under the mark and the comment. Its last line gives the count by kind, and the number of marks without a comment.
 
@@ -91,7 +95,7 @@ Do them in this order. Steps 1 to 5 change no file of the site. The author appro
 4. **Check the disputed points and compute the numbers.**
     - Check each point that the author disputes against the extracted textbook text (`pdftotext -layout`). Mark text from your own knowledge as "own knowledge".
     - Compute every new number in `build/module-NN/unitK_review_numbers.py`, where NN is the module folder of the notes and K the unit's number in `module-NN/_index.md`. Reuse the data and functions of the module's `unit_numbers.py`. Example: `build/module-03/unit1_review_numbers.py`.
-5. **Add the answers to the review page.** Each PDF comment becomes an item of `<stem>_claude-review.json` with `source: "human"`, id `<TAG>-H<comment number>`, `page`, `comment`, the `quote` from the notes, the answer in `problem`, and the proposed change, in plain technical English. The page labels it "human", and it starts undecided like every item. It has no colored box: Claude's answer is a proposal for the author to judge. A decision for the author is an item with `action: "question"`, the recommended answer first with its reason. Rebuild the page; the author's earlier choices and notes stay. (Before 2026-12-19, the answers went into `notes_pdf/<stem>.md` in the form below.)
+5. **Add the answers to the review page.** Each PDF comment becomes an item of `<module>-<unit>_review.json` with `source: "human"`, id `<TAG>-H<comment number>`, `page`, `comment`, the `quote` from the notes, the answer in `problem`, and the proposed change, in plain technical English. The page labels it "human", and it starts undecided like every item. It has no colored box: Claude's answer is a proposal for the author to judge. A decision for the author is an item with `action: "question"`, the recommended answer first with its reason. Rebuild the page; the author's earlier choices and notes stay. (Before 2026-12-19, the answers went into `notes_pdf/<stem>.md` in the form below.)
 6. **The author decides on the page:** checkboxes, and notes on the items. Read the choices and the notes as in step 6 of "The automated review". (Before 2026-12-19, the decisions were asked one at a time with `AskUserQuestion`.)
 7. **Apply the changes,** first to `notes.md`, then to each file made from the notes:
     - the rail panels (`section-NN-*.yaml`) and `vocabulary.yaml`;
@@ -148,19 +152,19 @@ The old answers files are `notes_pdf/<stem>_human-review_answers.md`. Their per-
 
 ## Rules
 
-- **Only the review page changes `notes.md`** (author, 2026-12-20). A change goes into `notes.md` only as an accepted item of `<stem>_claude-review.html`. This holds for comments on a PDF print, for notes and for requests in the chat. Each becomes an item on the page first. The only exception is an explicit instruction of the author to change `notes.md` directly.
-- **A decision is never changed by Claude** (author, 2026-12-20). Items are only appended: new items get new ids and start undecided, and the decisions and the text of the decided items stay as they are. `review_html.py` keeps the fingerprint of every item as shown in `<stem>_claude-review.shown.json`, and it stops if the text of a decided item has changed since the author saw it. To propose a new version of a decided item, add an item `<id>-r1` that says which item it replaces.
-- **Applied items are marked** (author, 2026-12-20). After the accepted items are in `notes.md` and the site is committed, run `review_html.py --applied <site commit> <stem>_claude-review.json`. Only a complete review is marked. The page shows "✓ in the notes (<commit>)" on each applied item and locks its boxes, and its filter "Accepted, not in the notes" lists what is left. Commit `<stem>_claude-review.shown.json` and `<stem>_claude-review.build.js` with the page. `build.js` holds the time of the last build: an open page that is older shows a red bar that asks the author to reload it.
+- **Only the review page changes `notes.md`** (author, 2026-12-20). A change goes into `notes.md` only as an accepted item of `<module>-<unit>_review.html`. This holds for comments on a PDF print, for notes and for requests in the chat. Each becomes an item on the page first. The only exception is an explicit instruction of the author to change `notes.md` directly.
+- **A decision is never changed by Claude** (author, 2026-12-20). Items are only appended: new items get new ids and start undecided, and the decisions and the text of the decided items stay as they are. `review_html.py` keeps the fingerprint of every item as shown in `<module>-<unit>_review.shown.json`, and it stops if the text of a decided item has changed since the author saw it. To propose a new version of a decided item, add an item `<id>-r1` that says which item it replaces.
+- **Applied items are marked** (author, 2026-12-20). After the accepted items are in `notes.md` and the site is committed, run `review_html.py --applied <site commit> <module>-<unit>_review.json`. Only a complete review is marked. The page shows "✓ in the notes (<commit>)" on each applied item and locks its boxes, and its filter "Accepted, not in the notes" lists what is left. Commit `<module>-<unit>_review.shown.json` and `<module>-<unit>_review.build.js` with the page. `build.js` holds the time of the last build: an open page that is older shows a red bar that asks the author to reload it.
 - **`notes.md` is not changed while its review page has unresolved notes** (author, 2026-12-19). This holds for `notes.md` and for every file made from it. A resolved note is a reviewed note: the author has marked it **Reviewed** on the page. Claude's mark (`fixed`, `answered` or `declined`) does not resolve a note, although the `html-notes` layer calls such a note "resolved". A note that is open, queued **For AI**, or answered by Claude but not yet reviewed is unresolved. A reply from the author opens the note again. Before you change `notes.md` for a review, list the unresolved notes:
 
     ```bash
-    python3 -c 'import json,sys; s=open(sys.argv[1]).read(); n=json.loads(s[s.index("{"):s.rindex("}")+1])["notes"]; u=[x["num"] for x in n if x.get("ai") or not x.get("reviewed")]; print("unresolved notes:", u or "none")' notes_pdf/<stem>_claude-review.notes.js
+    python3 -c 'import json,sys; s=open(sys.argv[1]).read(); n=json.loads(s[s.index("{"):s.rindex("}")+1])["notes"]; u=[x["num"] for x in n if x.get("ai") or not x.get("reviewed")]; print("unresolved notes:", u or "none")' notes_pdf/<module>-<unit>_review.notes.js
     ```
 
     `review_html.py --decisions` prints the same list, and also the undecided items. The review is complete, and `notes.md` can change, only when every item is accepted or rejected and every note is reviewed. If the list is not empty, do not change `notes.md`. Answer the notes on the review page instead:
-    1. If the item is still undecided, revise its `change` in `<stem>_claude-review.json`. Keep the item's `id`, put the old proposal in `change_before`, and end `problem` with "(Proposal revised after your note #N.)". If the author has already accepted or rejected it, do not change it (see the next rule). Add a new item `<id>-r1` instead, which says which item it replaces.
+    1. If the item is still undecided, revise its `change` in `<module>-<unit>_review.json`. Keep the item's `id`, put the old proposal in `change_before`, and end `problem` with "(Proposal revised after your note #N.)". If the author has already accepted or rejected it, do not change it (see the next rule). Add a new item `<id>-r1` instead, which says which item it replaces.
     2. Compute each new number in the review numbers script.
-    3. Rebuild the page with `review_html.py`. Back up `<stem>_claude-review.notes.js` first, and confirm afterwards that the file has not changed.
+    3. Rebuild the page with `review_html.py`. Back up `<module>-<unit>_review.notes.js` first, and confirm afterwards that the file has not changed.
     4. Mark each note with `resolve_notes.py … mark`: `fixed` when the proposal changed, `answered` when it did not.
     5. Stop, and wait for the author.
 

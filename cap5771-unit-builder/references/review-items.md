@@ -1,6 +1,6 @@
-# Format of a review items file (`notes_pdf/<unit>_<stamp>_claude-review.json`)
+# Format of a review items file (`notes_pdf/<module>-<unit>_review.json`)
 
-The generator `~/.claude/skills/cap5771-unit-builder/scripts/review_html.py` turns this file into `notes_pdf/<unit>_<stamp>_claude-review.html`, the page that the author reads.
+The generator `~/.claude/skills/cap5771-unit-builder/scripts/review_html.py` turns this file into `notes_pdf/<module>-<unit>_review.html`, the page that the author reads.
 
 ```json
 {
@@ -8,7 +8,13 @@ The generator `~/.claude/skills/cap5771-unit-builder/scripts/review_html.py` tur
   "unit_tag": "M3U1",
   "notes_file": "course_site/content/modules/module-03/decision-trees/notes.md",
   "notes_url": "/modules/module-03/decision-trees/notes/",
-  "notes_commit": "<short SHA of course_site HEAD when the items were checked>",
+  "rounds": [
+    {"id": "R1",
+     "reviewed": {"commit": "<12 digits>", "date": "<ISO date>", "branches": ["main"], "version": "<12 hex digits of SHA-256>"},
+     "source": "Claude's automated review",
+     "applied": {"commit": "...", "date": "...", "branches": ["main"]},
+     "checks": ["<check and result>"]}
+  ],
   "reviewed_on": "2026-12-19",
   "reviewer": "Claude (automated review)",
   "numbers_script": "build/module-03/unit1_auto_review_numbers.py",
@@ -37,12 +43,13 @@ The generator `~/.claude/skills/cap5771-unit-builder/scripts/review_html.py` tur
 - `id`: unit tag and a two-digit number, in line order (`M3U1-07`). It never changes once the author has seen the file. An answer to an author's PDF comment gets an id with H and the comment's number: `M3U1-H07`.
 - `source`: `claude` (a finding of the automated review; the default) or `human` (Claude's answer to one of the author's PDF comments; labeled "human" on the page, with no suggested box). A `human` item also has `page` (the PDF page) and `comment` (the author's comment, quoted); its `problem` holds Claude's answer.
 - `kind`: 1 to 18 from the checklist (`references/review-checklist.md`); 14 is "other".
-- `quote`: a verbatim substring of `notes.md` at `notes_commit`, the reviewed version (the generator checks it with `git show`). For an insertion, the text just before the new text.
+- `round`: the id of the item's round. Written by Claude when it adds the item.
+- `quote`: a verbatim substring of `notes.md` at the reviewed commit of the item's round (the generator checks it with `git show`). For an insertion, the text just before the new text.
 - `action`: `replace` (the quote becomes `change`), `insert-after` (`change` is inserted after the quote's paragraph), or `question` (a question for the author; `change` holds the question, with the recommended answer first and its reason).
 - `verdict`: `valid` (a careful teacher would want it fixed) or `doubtful` (arguable or minor).
 - `accept_default`: Claude's suggestion, `true` (accept) for valid items, `false` (reject) for doubtful items and questions. The page starts every item undecided and colors the suggested box. The author checks Accept or Reject on each item.
 - `applied`: set by `review_html.py --applied <site commit>`, never by hand: the site commit that put the item into `notes.md`.
 - `also_changed`: the other files that changed with the item when it was applied (panels, slides, explainers, interactive, practice quiz, build sources), as paths from the workspace folder. Written by Claude before `--applied`.
-- Top level `rounds`: one entry per `--applied` run, with `date`, `site_commit`, `items` and `checks` (each check and its result). The page shows it as the table "Rounds applied to the notes".
+- Top level `rounds`: one entry per round, made by `review_html.py --new-round` (`reviewed`, `source`) and completed by `--applied` (`applied`, `checks`). Never edit `reviewed` by hand. The page shows them as the table "Rounds".
 - `change_before`: the earlier proposal of an undecided item that Claude revised after a note. A decided item is never revised; a new item `<id>-r1` replaces it.
 - Every number in `change` comes from the numbers script.

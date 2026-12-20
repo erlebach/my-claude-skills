@@ -2,6 +2,8 @@
 """Build the HTML review page of a unit's notes from its items file, or read the author's decisions.
 
 Build:      uv run --no-project --with markdown python review_html.py notes_pdf/<unit>_<stamp>_claude-review.json
+New round:  python3 review_html.py --new-round [--pdf <annotated PDF>] notes_pdf/<module>-<unit>_review.json
+            (records the reviewed version: the one printed on the PDF, or the last commit of notes.md)
 Decisions:  python3 review_html.py --decisions notes_pdf/<unit>_<stamp>_claude-review.json
 Applied:    python3 review_html.py --applied <site commit> [--check "<check and result>" ...] notes_pdf/<unit>_<stamp>_claude-review.json
             (marks every accepted item not yet marked as being in notes.md at that commit, adds a round with
@@ -74,22 +76,53 @@ def md(text, notes_url=None):
     return re.sub(r"\x00(\d+)\x00", lambda m: keep[int(m.group(1))], out)
 
 
+def git(top, *a):
+    return subprocess.run(["git", "-C", str(top), *a], capture_output=True, text=True, check=True).stdout
+
+
+def notes_repo(data, root):
+    """(repository top, path of notes.md in it) for the unit's notes."""
+    nf = (root / data["notes_file"]).resolve()
+    top = Path(git(nf.parent, "rev-parse", "--show-toplevel").strip()).resolve()
+    return top, nf.relative_to(top).as_posix()
+
+
+def version(text):
+    """The version of a notes file: the first 12 hex digits of its SHA-256. The site prints it under
+    the title of the notes page (layouts/_partials/notes-version.html), so it is on every PDF."""
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def commit_info(top, commit):
+    """Commit hash (12 digits), commit date, and the branches that contain the commit."""
+    h, date = git(top, "log", "-1", "--format=%H %cI", commit).split()
+    branches = git(top, "branch", "--contains", h, "--format=%(refname:short)").split()
+    return {"commit": h[:12], "date": date, "branches": branches}
+
+
+def round_of(data, it):
+    return it.get("round", data["rounds"][0]["id"] if data.get("rounds") else None)
+
+
 def load(json_path):
     data = json.loads(Path(json_path).read_text())
     root = Path(json_path).resolve().parent.parent
-    nf = (root / data["notes_file"]).resolve()
-    notes = nf.read_text()
-    if data.get("notes_commit"):  # the quotes are from the reviewed version, not the current file
-        top = subprocess.run(["git", "-C", str(nf.parent), "rev-parse", "--show-toplevel"],
-                             capture_output=True, text=True, check=True).stdout.strip()
-        rel = nf.relative_to(Path(top).resolve()).as_posix()
-        notes = subprocess.run(["git", "-C", top, "show", f"{data['notes_commit']}:{rel}"],
-                               capture_output=True, text=True, check=True).stdout
-    bad = [it["id"] for it in data["items"] if it["quote"] not in notes]
+    top, rel = notes_repo(data, root)
+    # each item quotes the notes version of its round
+    texts, bad = {}, []
+    for it in data["items"]:
+        r = next(r for r in data["rounds"] if r["id"] == round_of(data, it))
+        c = r["reviewed"]["commit"]
+        if c not in texts:
+            texts[c] = git(top, "show", f"{c}:{rel}")
+            if version(texts[c]) != r["reviewed"]["version"]:
+                sys.exit(f"Round {r['id']}: notes.md at {c} has version {version(texts[c])}, not {r['reviewed']['version']}.")
+        if it["quote"] not in texts[c]:
+            bad.append(f"{it['id']} ({r['id']}, {c})")
     ids = [it["id"] for it in data["items"]]
     dup = sorted({i for i in ids if ids.count(i) > 1})
     if bad or dup:
-        sys.exit(f"Quote not found in {data['notes_file']} at {data.get('notes_commit', 'the working copy')}: {bad}; duplicate ids: {dup}")
+        sys.exit(f"Quote not found in {data['notes_file']} at its round's version: {bad}; duplicate ids: {dup}")
     return data, root
 
 
@@ -111,7 +144,7 @@ def item_html(it, notes_url):
     yours = (f'<div class="yours"><b>Your comment (PDF page {it.get("page", "?")}):</b> {md(it.get("comment", ""), notes_url)}</div>'
              if human else "")
     return f"""
-<section class="item {it.get('verdict', 'valid')} {action}{' human' if human else ''}{' applied' if it.get('applied') else ''}" id="{it['id']}" data-id="{it['id']}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}">
+<section class="item {it.get('verdict', 'valid')} {action}{' human' if human else ''}{' applied' if it.get('applied') else ''}" id="{it['id']}" data-id="{it['id']}" data-round="{html.escape(str(it.get('round', '')))}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}">
   <div class="ihead">
     <label class="acc{' sugg' if it.get('accept_default') and not human else ''}"><input type="checkbox" class="accept" aria-describedby="{it['id']}-t"{dis}> Accept</label>
     <label class="rej{' sugg' if not it.get('accept_default') and not human else ''}"><input type="checkbox" class="reject" aria-describedby="{it['id']}-t"{dis}> Reject</label>
@@ -213,8 +246,11 @@ JS = r"""
       else if (typeof v === 'boolean') { const it = items.find(x => x.dataset.id === id);
         if (it && v !== (it.dataset.default === 'true')) out[id] = v ? 'accept' : 'reject'; } }
     return out; };
-  const file = window.REVIEW_DECISIONS && window.REVIEW_DECISIONS.page === STEM ? window.REVIEW_DECISIONS : null;
-  let local = null; try { local = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  const file = window.REVIEW_DECISIONS && [STEM, ...(document.body.dataset.former || '').split(' ')].includes(window.REVIEW_DECISIONS.page) ? window.REVIEW_DECISIONS : null;
+  // a page that was renamed keeps the choices saved under its former names
+  const FORMER = (document.body.dataset.former || '').split(' ').filter(Boolean);
+  let local = null; try { local = JSON.parse(localStorage.getItem(KEY) || 'null');
+    for (const f of FORMER) if (!local) local = JSON.parse(localStorage.getItem('review-decisions:' + f) || 'null'); } catch (e) {}
   for (const src of [file, local].filter(Boolean).sort((a, b) => (a.updated || '').localeCompare(b.updated || '')))
     state.decisions = upgrade(src.decisions), state.updated = src.updated;
   const paint = () => {
@@ -266,12 +302,12 @@ JS = r"""
     else if (e.key === 'k' || e.key === 'K') { step(-1); e.preventDefault(); }
   });
   // filters
-  let filter = 'all', kind = '';
+  let filter = 'all', kind = '', round = document.getElementById('round').value;
   function applyFilter() {
     items.forEach(it => { const on = state.decisions[it.dataset.id];
       const show = (filter === 'all' || (filter === 'acc' && on === 'accept') || (filter === 'rej' && on === 'reject') || (filter === 'und' && !on) || (filter === 'toapply' && on === 'accept' && !it.classList.contains('applied')) ||
                     (filter === 'q' && it.classList.contains('question')) || (filter === 'human' && it.classList.contains('human')) || (filter === 'ai' && !it.classList.contains('human')) || (filter === 'doubt' && it.classList.contains('doubtful')))
-                   && (!kind || it.dataset.kind === kind);
+                   && (!kind || it.dataset.kind === kind) && (!round || it.dataset.round === round);
       it.classList.toggle('hidden', !show); });
     cur = -1; if (document.getElementById('pos')) showPos();
     document.querySelectorAll('h2[data-sec]').forEach(h => {
@@ -281,6 +317,7 @@ JS = r"""
   document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
     filter = b.dataset.filter; document.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', x === b)); applyFilter(); }));
   document.getElementById('kind').addEventListener('change', e => { kind = e.target.value; applyFilter(); });
+  document.getElementById('round').addEventListener('change', e => { round = e.target.value; applyFilter(); });
   // saving
   const syncEl = document.getElementById('sync');
   // the folder to connect is the folder that holds this page
@@ -328,7 +365,7 @@ JS = r"""
     acc[id].addEventListener('change', e => choose(id, 'accept', e.target.checked));
     rej[id].addEventListener('change', e => choose(id, 'reject', e.target.checked)); });
   if (!window.showDirectoryPicker) document.getElementById('connect').classList.add('hidden');
-  idbGet(STEM).then(async h => { if (h) { dir = h; const p = await h.queryPermission({mode: 'readwrite'});
+  (async () => { let h = await idbGet(STEM); for (const f of FORMER) if (!h) h = await idbGet(f); return h; })().then(async h => { if (h) { dir = h; const p = await h.queryPermission({mode: 'readwrite'});
       say(p === 'granted' ? '✓ Folder connected' : 'Not saved to file: ' + ASK, p === 'granted'); }
     else say(file ? 'Loaded ' + STEM + '.decisions.js' : 'Not saved to file yet', !!file); });
   // a rebuilt page writes <stem>.build.js; load it again when the tab gets focus, and compare
@@ -390,13 +427,23 @@ def build(json_path):
     built = subprocess.run(["date", "+%Y-%m-%d %H:%M:%S %Z"], capture_output=True, text=True,
                            env={"TZ": "America/New_York"}).stdout.strip()
     jp.with_name(stem + ".build.js").write_text(f"window.REVIEW_BUILD_LATEST = {json.dumps(built)};\n")
+    def where(v):
+        return (f"<code>{html.escape(v['commit'][:7])}</code>, {html.escape(v['date'][:16].replace('T', ' '))}, "
+                f"branch {html.escape(', '.join(v.get('branches', [])) or '?')}")
     rows = []
-    for r in data.get("rounds", []):
+    for r in data["rounds"]:
+        its = [it["id"] for it in data["items"] if round_of(data, it) == r["id"]]
+        rv, ap = r["reviewed"], r.get("applied")
         checks = "".join(f"<li>{html.escape(c)}</li>" for c in r.get("checks", []))
-        rows.append(f"<tr><td>{html.escape(r.get('date', ''))}</td><td><code>{html.escape(r.get('site_commit', ''))}</code></td>"
-                    f"<td>{len(r.get('items', []))}: {html.escape(', '.join(r.get('items', [])))}</td><td><ul>{checks}</ul></td></tr>")
-    rounds_html = ("<h2>Rounds applied to the notes</h2><table class=\"rounds\"><tr><th>Date</th><th>Site commit</th>"
-                   "<th>Items</th><th>Checks</th></tr>" + "".join(rows) + "</table>") if rows else ""
+        rows.append(f"<tr><td><b>{html.escape(r['id'])}</b></td>"
+                    f"<td>{where(rv)}<br>version <code>{html.escape(rv['version'])}</code><br>{html.escape(r.get('source', ''))}</td>"
+                    f"<td>{where(ap) if ap else 'not yet'}</td>"
+                    f"<td>{len(its)}: {html.escape(', '.join(its))}</td><td><ul>{checks}</ul></td></tr>")
+    rounds_html = ("<h2>Rounds</h2><table class=\"rounds\"><tr><th>Round</th><th>Reviewed version of notes.md</th>"
+                   "<th>Applied in</th><th>Items</th><th>Checks</th></tr>" + "".join(rows) + "</table>")
+    last = data["rounds"][-1]["id"]
+    round_opts = "".join(f'<option value="{html.escape(r["id"])}"{" selected" if r["id"] == last else ""}>'
+                         f'Round {html.escape(r["id"])} ({html.escape(r["reviewed"]["commit"][:7])})</option>' for r in data["rounds"])
     katex = Path("../course_site/static/katex")  # relative to notes_pdf/
     items = data["items"]
     n_valid = sum(it.get("verdict") == "valid" and it.get("action") != "question" for it in items)
@@ -419,7 +466,7 @@ def build(json_path):
 <script src="{katex}/katex.min.js"></script>
 <script src="{stem}.decisions.js" onerror="void 0"></script>
 <style>{CSS}</style></head>
-<body data-stem="{stem}" data-build="{built}">
+<body data-stem="{stem}" data-build="{built}" data-former="{html.escape(' '.join(data.get('former_stems', [])))}">
 <div id="stale" role="alert">This page was rebuilt after you opened it. Reload it (Cmd+R) to see the new version; your choices and notes are kept.</div>
 <div id="bar"><div class="in">
   <span id="todo" aria-live="polite"></span>
@@ -438,6 +485,7 @@ def build(json_path):
   <button data-filter="toapply" aria-pressed="false">Accepted, not in the notes</button>
   <button data-filter="human" aria-pressed="false">Human</button>
   <button data-filter="ai" aria-pressed="false">AI</button>
+  <select id="round" aria-label="Round">{round_opts}<option value="">All rounds</option></select>
   <select id="kind" aria-label="Kind of problem"><option value="">All kinds</option>{kind_opts}</select>
   <button id="connect">Connect folder</button>
   <button id="copy">Copy decisions</button>
@@ -446,7 +494,7 @@ def build(json_path):
 <main>
 <h1>{html.escape(title)}</h1>
 <ul class="meta">
-  <li><b>Notes:</b> <code>{html.escape(data['notes_file'])}</code> at commit <code>{html.escape(data.get('notes_commit', ''))}</code>; line numbers refer to it.</li>
+  <li><b>Notes:</b> <code>{html.escape(data['notes_file'])}</code>. Each item quotes the version of its round (table "Rounds"); its line number refers to that version. The page opens on the latest round.</li>
   <li><b>Reviewer:</b> {html.escape(data.get('reviewer', ''))}, {html.escape(data.get('reviewed_on', ''))}. Numbers: <code>{html.escape(data.get('numbers_script', ''))}</code>.</li>
   <li><b>Items:</b> {len(items)}: {n_valid} valid, {n_doubt} doubtful, {n_q} question{'' if n_q == 1 else 's'}.</li>
   <li><b>Page built:</b> {built}. If this page is rebuilt while it is open, a red bar asks you to reload it.</li>
@@ -495,6 +543,37 @@ def decisions(json_path):
     return done
 
 
+def new_round(json_path, pdf=None, source=""):
+    """Start a round. Its reviewed version is the one printed on the PDF, or else the last commit of
+    notes.md, which must equal the working copy. Items of the round get "round": <id>."""
+    jp = Path(json_path).resolve()
+    data = json.loads(jp.read_text())
+    top, rel = notes_repo(data, jp.parent.parent)
+    if pdf:
+        txt = subprocess.run(["pdftotext", "-layout", str(pdf), "-"], capture_output=True, text=True, check=True).stdout
+        m = re.search(r"Version of these notes:\s*([0-9a-f]{12})", txt)
+        if not m:
+            sys.exit(f"{pdf} shows no 'Version of these notes'. Print the notes again from the site.")
+        want = m.group(1)
+        commit = next((c for c in git(top, "log", "--format=%H", "--", rel).split()
+                       if version(git(top, "show", f"{c}:{rel}")) == want), None)
+        if not commit:
+            sys.exit(f"No commit of {rel} has version {want}: the PDF was printed from uncommitted notes. "
+                     "Find or commit that text first.")
+        source = source or f"PDF {Path(pdf).name}"
+    else:
+        commit = git(top, "log", "-1", "--format=%H", "--", rel).strip()
+        if version(git(top, "show", f"{commit}:{rel}")) != version((top / rel).read_text()):
+            sys.exit(f"{rel} has uncommitted changes: commit it before a review.")
+    info = commit_info(top, commit)
+    info["version"] = version(git(top, "show", f"{commit}:{rel}"))
+    rid = f"R{len(data.get('rounds', [])) + 1}"
+    data.setdefault("rounds", []).append({"id": rid, "reviewed": info, "source": source or "Claude's automated review"})
+    jp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    print(f"round {rid}: notes.md at {info['commit'][:7]} ({info['date']}, {', '.join(info['branches'])}), version {info['version']}. "
+          f'Give each new item "round": "{rid}".')
+
+
 def mark_applied(commit, json_path, checks=()):
     """After the accepted items are in notes.md (site commit <commit>), mark them on the page."""
     jp = Path(json_path).resolve()
@@ -503,13 +582,15 @@ def mark_applied(commit, json_path, checks=()):
         sys.exit("The review is not complete: nothing marked.")
     dec = read_decisions(jp, data["items"]) or {}
     new = [it["id"] for it in data["items"] if dec.get(it["id"]) == "accept" and not it.get("applied")]
+    top, _ = notes_repo(data, jp.parent.parent)
+    info = commit_info(top, commit)
     for it in data["items"]:
         if it["id"] in new:
-            it["applied"] = commit
-    if new:
-        today = subprocess.run(["date", "+%Y-%m-%d %H:%M %Z"], capture_output=True, text=True,
-                               env={"TZ": "America/New_York"}).stdout.strip()
-        data.setdefault("rounds", []).append({"date": today, "site_commit": commit, "items": new, "checks": list(checks)})
+            it["applied"] = info["commit"][:7]
+    for r in data["rounds"]:
+        if any(round_of(data, it) == r["id"] and it["id"] in new for it in data["items"]):
+            r["applied"] = info
+            r["checks"] = r.get("checks", []) + list(checks)
     no_files = [i for i in new if not next(it for it in data["items"] if it["id"] == i).get("also_changed")]
     if no_files:
         print(f"note: no also_changed for {no_files} (only notes.md changed, or not yet recorded)")
@@ -534,6 +615,11 @@ if __name__ == "__main__":
         if len(pos) != 2:
             sys.exit('usage: review_html.py --applied <site commit> [--check "<check and result>" ...] <items.json>')
         mark_applied(pos[0], pos[1], checks)
+    elif "--new-round" in sys.argv:
+        argv = sys.argv[1:]
+        pdf = argv[argv.index("--pdf") + 1] if "--pdf" in argv else None
+        mark_pos = [a for a in argv if a.endswith(".json")]
+        new_round(mark_pos[0], pdf)
     elif "--decisions" in sys.argv:
         decisions(args[0])
     else:
