@@ -637,6 +637,17 @@ const orphBtn=btn('',()=>{ pnl.style.display=pnl.style.display==='block'?'none':
 const aiInfo=el('span'), doneBtn=btn('',()=>{ document.body.classList.toggle('wmn-hide-done'); lsSet(LSDONE,document.body.classList.contains('wmn-hide-done')?'1':null); bar_(); paint(); },true);
 const allBtn=btn('All for AI',()=>{ const open=data.notes.filter(n=>!n.ai&&!n.status); if(!open.length) return; for(const n of open){ n.ai=true; n.updated=now(); } changed(); rerender(); },true);
 const clrBtn=btn('Clear',()=>{ for(const n of data.notes) if(n.ai){ delete n.ai; n.updated=now(); } changed(); rerender(); },true);
+/* Delete many items at once; each id is recorded in data.deleted, so a merge with another copy does not bring it back */
+function delMany(list,ask){
+  if(!list.length||!confirm(ask)) return;
+  const ids=new Set(list.map(n=>n.id));
+  data.notes=data.notes.filter(n=>!ids.has(n.id)); data.deleted=data.deleted||[];
+  for(const id of ids){ where.delete(id); rng.delete(id); data.deleted.push(id); document.querySelectorAll('.wmn-card[data-id="'+id+'"]').forEach(c=>c.remove()); }
+  paint(); changed(); rerender();
+}
+const delRevBtn=btn('',()=>{ const L=data.notes.filter(n=>n.reviewed); delMany(L,'Delete the '+L.length+' reviewed item'+(L.length>1?'s':'')+' (notes and highlights you marked Reviewed)? This cannot be undone.'); },true);
+const delAllBtn=btn('',()=>{ const L=data.notes.slice(); delMany(L,'Delete ALL '+L.length+' notes, highlights and strikes on this page? This cannot be undone.'); },true);
+delRevBtn.title='Delete every note and highlight marked Reviewed'; delAllBtn.title='Delete every note, highlight and strike on this page';
 allBtn.title='Queue every open note and highlight for the AI'; clrBtn.title='Take every note off the AI queue';
 /* step-through: ◀ ▶ visit the items of the chosen list in page order, and flash each one */
 /* Highlights and each colour have their own list; a colour list shows in the menu only while it has items */
@@ -783,6 +794,9 @@ function bar_(){
   const C=cards(); allBtn2.textContent=C.some(n=>!n.collapsed)?'Close all':'Open all'; allBtn2.style.display=C.length?'':'none';
   aiInfo.textContent='For AI: '+q; allBtn.style.display=canSave?'':'none'; clrBtn.style.display=canSave&&q?'':'none';
   doneBtn.textContent=(document.body.classList.contains('wmn-hide-done')?'Show':'Hide')+' resolved ('+d+')'; doneBtn.style.display=d?'':'none';
+  const rv=data.notes.filter(n=>n.reviewed).length, all=data.notes.length;
+  delRevBtn.textContent='Delete reviewed ('+rv+')'; delRevBtn.style.display=canSave&&rv?'':'none';
+  delAllBtn.textContent='Delete all ('+all+')'; delAllBtn.style.display=canSave&&all?'':'none';
 }
 /* The sync indicator. A warning says what is wrong and what a click on it will do. */
 function show(state,msg){
@@ -911,7 +925,7 @@ function init(){
   }
   floatDrag();
   const moved=place();
-  bar.append(info,hlBtn,navSel,prevB,navPos,nextB,keysBtn,allBtn2,aiInfo,allBtn,clrBtn,doneBtn,orphBtn,hideBtn,syncBtn,status); document.body.append(bar,pnl,hpnl);
+  bar.append(info,hlBtn,navSel,prevB,navPos,nextB,keysBtn,allBtn2,aiInfo,allBtn,clrBtn,doneBtn,delRevBtn,delAllBtn,orphBtn,hideBtn,syncBtn,status); document.body.append(bar,pnl,hpnl);
   // the bar spans the window; space at the end of the page, as tall as the bar, keeps the last lines readable
   const pad=el('div','wmn-pad'); pad.setAttribute('aria-hidden','true'); document.body.append(pad);
   const fit=()=>{ pad.style.height=(bar.offsetHeight+24)+'px'; };
