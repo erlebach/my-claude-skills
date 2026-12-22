@@ -132,7 +132,7 @@ the page moved: find it again with `cfdocs.py search <title words>`.
 
 ## 9. Sign-in: Cloudflare Access
 
-Access is under the `cloudflare-one` product, in the nested index `cloudflare-one/access-controls/llms.txt`.
+More pages: `zero-trust-map.md`. Access is under the `cloudflare-one` product, in the nested index `cloudflare-one/access-controls/llms.txt`.
 
 | Page | Path |
 |---|---|

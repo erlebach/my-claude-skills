@@ -7,10 +7,10 @@ available as Markdown at <page>/index.md. This script fetches those, caches them
 and strips the page chrome so only the content is printed.
 
     cfdocs.py products [WORD ...]          products whose name/summary match (all words), with their slug
-    cfdocs.py index PRODUCT [WORD ...]     pages of one product (e.g. workers, d1, pages), filtered
+    cfdocs.py index PRODUCT [WORD ...]     pages of one product (e.g. workers, d1, zero-trust), filtered
     cfdocs.py search WORD [WORD ...]       search the page titles/summaries of the common deploy products
         [--in workers,pages,d1]            ... or of the products given
-    cfdocs.py api WORD [WORD ...]          REST API reference entries (resources and methods), filtered
+    cfdocs.py api WORD [WORD ...]          REST API methods; start with the product (api d1 query)
     cfdocs.py page URL_OR_PATH [--grep RE] [--max N]
                                            one page as Markdown; a path like /workers/static-assets/ works.
                                            --grep prints only sections whose heading or text matches.
@@ -26,20 +26,25 @@ import re
 import sys
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 BASE = "https://developers.cloudflare.com"
+# The API index links to this host; the same pages are served under BASE/api.
+API_HOST = "https://docs.cf-api-docs.workers.dev"
 CACHE = Path(os.environ.get("CFDOCS_CACHE", Path.home() / ".cache" / "cfdocs"))
 TTL = 24 * 3600
 # The products most deployment questions touch; `search` scans these unless --in is given.
 DEPLOY = ["workers", "pages", "d1", "cloudflare-one", "fundamentals", "dns", "ssl", "r2", "kv", "rules", "cache", "turnstile"]
+# Names people use for a product whose docs live under another slug.
+ALIASES = {"zero-trust": "cloudflare-one", "zerotrust": "cloudflare-one", "access": "cloudflare-one"}
 
 
 def fetch(url: str) -> str:
     CACHE.mkdir(parents=True, exist_ok=True)
     key = CACHE / re.sub(r"[^A-Za-z0-9._-]+", "_", url.removeprefix(BASE))[:200]
     if key.exists() and time.time() - key.stat().st_mtime < TTL:
-        return key.read_text()
+        return key.read_text().replace(API_HOST, BASE)
     req = urllib.request.Request(url, headers={"Accept": "text/markdown, text/plain", "User-Agent": "cfdocs-skill/1"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -47,10 +52,10 @@ def fetch(url: str) -> str:
     except Exception as e:  # noqa: BLE001 - report any network/HTTP failure the same way
         if key.exists():
             print(f"[cfdocs: {url} failed ({e}); using cached copy]", file=sys.stderr)
-            return key.read_text()
+            return key.read_text().replace(API_HOST, BASE)
         sys.exit(f"cfdocs: cannot fetch {url}: {e}")
     key.write_text(text)
-    return text
+    return text.replace(API_HOST, BASE)
 
 
 def md_url(u: str) -> str:
@@ -68,7 +73,7 @@ def md_url(u: str) -> str:
 
 def entries(text: str):
     """Markdown list links: (title, url, summary). Relative URLs are made absolute."""
-    for m in re.finditer(r"^\s*- \[([^\]]+)\]\(([^)]+)\)(?::\s*(.*))?$", text, re.M):
+    for m in re.finditer(r"^\s*- \[([^\]]+)\]\(([^)]+)\)(?:(?::| —)\s*(.*))?$", text, re.M):
         title, url, summ = m.group(1), m.group(2), (m.group(3) or "").strip()
         yield title, (BASE + url if url.startswith("/") else url), summ
 
@@ -76,6 +81,7 @@ def entries(text: str):
 def product_entries(product: str, depth: int = 2):
     """A product's pages, following the nested llms.txt indexes some products use (Cloudflare One's
     access-controls/llms.txt, for one); the index links themselves are listed too."""
+    product = ALIASES.get(product.strip("/").lower(), product)
     url = f"{BASE}/{product.strip('/')}/llms.txt"
     seen = set()
 
@@ -110,7 +116,7 @@ def cmd_products(words):
     rows = []
     for t, u, s in entries(fetch(BASE + "/llms.txt")):
         slug = u.removeprefix(BASE + "/").removesuffix("/llms.txt")
-        if matches(words, t, s, slug):
+        if matches(words, t, s, slug, *(a.replace("-", " ") for a, p in ALIASES.items() if p == slug)):
             rows.append((f"{t}  [{slug}]", u, s))
     show(rows, 200)
 
@@ -129,60 +135,70 @@ def cmd_search(words, products):
     show(rows, 60)
 
 
-def api_methods(resource_url: str):
-    """The methods listed on an API resource page: (title, 'VERB /path', url)."""
-    md = fetch(resource_url)
-    for m in re.finditer(r"^#{4,6} \[([^\]]+)\]\(([^)]+)\)\s*\n\s*\n?\s*(GET|POST|PUT|PATCH|DELETE)\s*(/\S+)", md, re.M):
-        yield m.group(1), f"{m.group(3)} {m.group(4).replace(chr(92), '')}", m.group(2)
+def api_index(url: str):
+    """One API section page: (its subsections as (title, url), its methods as (title, 'VERB /path', url))."""
+    md = fetch(url)
+    part = lambda h: (re.split(rf"(?m)^## {h}\s*$", md) + [""])[1].split("\n## ")[0]
+    page = lambda u: u.rstrip("/") + "/index.md"
+    subs = [(t, page(u)) for t, u, _ in entries(part("Sections"))]
+    ops = [(m[1], m[3], page(m[2])) for m in re.finditer(r"^- \[([^\]]+)\]\(([^)]+)\) — `([A-Z]+ /[^`]*)`", part("Operations"), re.M)]
+    return subs, ops
+
+
+def api_walk(roots, words=()):
+    """The sections below the given (name, url) roots, level by level: (name, url, methods). With words,
+    where some subsections of a section are named by a word, only those are followed (far fewer pages)."""
+    def load(node):
+        try:
+            return node, api_index(node[1])
+        except SystemExit as e:  # one missing page must not end the search
+            print(e, file=sys.stderr)
+            return node, ([], [])
+
+    found, level = [], list(roots)
+    with ThreadPoolExecutor(8) as pool:
+        while level:
+            below = []
+            for (name, url), (subs, ops) in pool.map(load, level):
+                found.append((name, url, ops))
+                named = [x for x in subs if any(w in x[0].lower() for w in words)]
+                below += [(f"{name} > {t}", u) for t, u in named or subs]
+            level = below
+    return found
 
 
 def cmd_api(words):
-    """Resources whose path matches the leading words; their methods filtered by the remaining words.
-    api/llms.txt lists resources only, so methods come from each resource's own page."""
-    res = api_resources()
-    for k in range(len(words), 0, -1):
-        hit = [r for r in res if matches(words[:k], r[0], r[1])]
-        if hit:
-            break
-    else:
-        print("(no API resource matches; try the product name, e.g. 'd1', 'workers scripts', 'pages projects', 'zero_trust access')")
+    """Methods whose section, title or path contains every word. The first words choose the product:
+    its exact name, else names containing the first word, else Zero Trust (which holds Access, Gateway, ...)."""
+    plain = lambda x: re.sub(r"[-_ ]+", " ", x).lower()
+    words = plain(" ".join(words)).split()
+    tops = [(t, re.sub(r"llms\.txt$", "index.md", u)) for t, u, _ in entries(fetch(BASE + "/api/llms.txt")) if u.endswith("/llms.txt")]
+    roots = next((r for k in range(len(words), 0, -1) if (r := [n for n in tops if plain(n[0]) == " ".join(words[:k])])), None)
+    roots = roots or [n for n in tops if words[0] in plain(n[0])][:6] or [n for n in tops if n[0] == "Zero Trust"]
+    if [plain(n[0]) for n in roots] == [" ".join(words)]:  # only a product's name: its own page is enough
+        subs, ops = api_index(roots[0][1])
+        show([(f"{t}: {verb}", u, "") for t, verb, u in ops] + [(f"section: {t}", u, "") for t, u in subs])
+        print("(add a section or method word to search inside)")
         return
-    rest = words[k:]
-    if len(hit) > 12 and not rest:
-        show(hit, 40)
-        print("(many resources; add words to see their methods)")
-        return
-    shown, seen = 0, set()
-    for name, url, _ in hit[:12]:
-        ms = [m for m in api_methods(url) if matches(rest, m[0], m[1]) and m[2] not in seen]
-        seen.update(m[2] for m in ms)
-        if not ms and rest:
-            continue
-        print(f"## {name}  ({url.removesuffix('index.md')})")
-        for t, vp, u in ms:
-            print(f"- {t}: {vp}\n  {u}")
-        shown += 1
+    find = lambda secs: [(n, u, h) for n, u, ops in secs if (h := [o for o in ops if all(w in plain(f"{n} {o[0]} {o[1]}") for w in words)])]
+    sections = api_walk(roots, words)
+    found = find(sections)
+    if not found:  # the named sections did not have it: read the whole product
+        sections = api_walk(roots)
+        found = find(sections)
+    shown = 0
+    for name, url, hits in found:
+        if shown < 60:
+            print(f"## {name}  ({url.removesuffix('index.md')})")
+            for t, verb, u in hits:
+                print(f"- {t}: {verb}\n  {u}")
+        shown += len(hits)
+    if shown > 60:
+        print(f"... {shown} methods match; add words to narrow it")
     if not shown:
-        print(f"(resources match {' '.join(words[:k])!r} but no method matches {' '.join(rest)!r})")
-        show(hit, 20)
+        print(f"(no method matches {' '.join(words)!r}; sections searched:)")
+        show([(n, u, "") for n, u, _ in sections], 40)
     print("\nA method page: cfdocs.py page <its URL>   (add --grep 'Body|Parameters' to skip the response models)")
-
-
-def api_resources():
-    # api/llms.txt nests resources; carry the parent headings so "d1 database" matches "D1 > Database".
-    rows, ctx = [], []
-    for line in fetch(BASE + "/api/llms.txt").splitlines():
-        h = re.match(r"^#{3,}\s*\[([^\]]+)\]\(([^)]+)\)", line)
-        e = re.match(r"^(\s*)- \[([^\]]+)\]\(([^)]+)\)(?::\s*(.*))?", line)
-        if h:
-            ctx = [h.group(1)]
-            rows.append((h.group(1), BASE + h.group(2), ""))
-            continue
-        if e:
-            depth = len(e.group(1)) // 2 + 1
-            ctx = ctx[:depth] + [e.group(2)]
-            rows.append((" > ".join(ctx), BASE + e.group(3) if e.group(3).startswith("/") else e.group(3), e.group(4) or ""))
-    return rows
 
 
 CHROME = [
