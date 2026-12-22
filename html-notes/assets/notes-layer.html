@@ -1015,11 +1015,22 @@ function init(){
      in the last colour used, so the popup still offers Strike, and Delete needs no confirmation. */
   function popup(x,y,n,make,fresh){
     const get=()=>n||(n=make()), done=()=>{ hide(); getSelection().removeAllRanges(); };
+    const selText=getSelection().toString();     // the selected words, read now: a fresh highlight clears the selection
+    const copy=btn('Copy',()=>{
+      const t=(n&&n.hl&&n.hl.quote)||selText; if(!t) return;
+      const fallback=()=>{ const ta=el('textarea'); ta.value=t; ta.style.cssText='position:fixed;left:-9999px'; document.body.append(ta); ta.select();
+        const ok=document.execCommand('copy'); ta.remove(); return ok?Promise.resolve():Promise.reject(); };
+      (navigator.clipboard?navigator.clipboard.writeText(t).catch(fallback):fallback())
+        .then(()=>say('Copied: “'+(t.length>40?t.slice(0,40)+'…':t)+'”'),()=>say('Could not copy'));
+      hide(); getSelection().removeAllRanges();
+      if(n&&fresh&&!turns(n).length) del(n,true);   // Copy makes no highlight: drop the one this selection made at once
+    },true);
+    copy.title='Copy the selected words to the clipboard';
     pop.replaceChildren(...(n&&n.strike?[]:Object.keys(COLORS)).map(k=>{
       const s=btn('',()=>{ const h=get(); h.hl.color=k; lsSet(LSCOLOR,k); h.updated=now(); done(); paint(); changed(); });
       s.className='wmn-sw'+(n&&n.hl.color===k?' on':''); s.style.background=COLORS[k]; s.title='Highlight'; return s;
     }), btn(n&&n.text?'Edit note':'Note',()=>{ const h=get(); done(); noteFor(h); },true),
-        btn(n&&n.ai?'✓ For AI':'For AI',()=>{ const h=get(); done(); toggleAI(h); },true));
+        btn(n&&n.ai?'✓ For AI':'For AI',()=>{ const h=get(); done(); toggleAI(h); },true), copy);
     if(!n||fresh){ const s=btn('Strike',()=>{ const h=get(); h.strike=true; h.ai=true; h.updated=now(); done(); paint(); changed(); },true); s.title='Cross out: the AI deletes these words'; pop.append(s); }
     if(n&&!n.strike&&turns(n).length){ const r=btn('Remove note',()=>{ hide(); unnote(n); },true); r.title='Remove the note and keep the highlight'; pop.append(r); }
     if(n) pop.append(btn(n.strike?'Remove strike':'Delete',()=>{ hide(); if(n.strike) unstrike(n); else del(n,fresh); },true));
