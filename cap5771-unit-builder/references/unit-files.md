@@ -161,7 +161,7 @@ The [goal]({{< ref "/modules/module-0N/<unit-slug>" >}}#goal), [objectives]({{< 
 In `content/modules/module-NN/_index.md`, under the unit's `## ` heading, add the links line:
 
 ```markdown
-**Unit page:** [<title>]({{< ref "/modules/module-NN/<unit-slug>" >}}) · **Course notes:** [course notes]({{< ref "/modules/module-NN/<unit-slug>/notes" >}})
+[Unit page]({{< ref "/modules/module-NN/<unit-slug>" >}}) · [Course notes]({{< ref "/modules/module-NN/<unit-slug>/notes" >}})
 ```
 
 Remove the module's `{{< planned … >}}` line only when every unit of the module has its parts.

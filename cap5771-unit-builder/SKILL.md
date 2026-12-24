@@ -126,7 +126,7 @@ Each unit can have a Python page, built from one Quarto source. The page holds "
 The module page (`content/modules/module-NN/_index.md`) lists the units, and the lessons of each unit. Modules 2, 3 and 4 follow these rules.
 
 1. **Every `## ` heading is a unit heading.** `layouts/modules/list.html` puts each unit, from its heading to the next one, in one box, with a thin rule above each lesson. A unit heading is 24 px, between the page title and the body text. Do not add another `## ` heading to a module page.
-2. **The unit's links come first.** The line `**Unit page:** … · **Course notes:** …` follows the unit heading directly, before the first lesson, because it covers both lessons.
+2. **The unit's links come first.** The line `[Unit page](…) · [Course notes](…)` follows the unit heading directly, before the first lesson, because it covers both lessons. The link text is the label itself: no bold label before it, and not the unit title, which the heading above already shows (author, 2026-12-24).
 3. **Each lesson has a "Notes:" line**, right under the lesson line:
 
     ```markdown

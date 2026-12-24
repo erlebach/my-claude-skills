@@ -2,8 +2,11 @@
 """Build the HTML review page of a unit's notes from its items file, or read the author's decisions.
 
 Build:      uv run --no-project --with markdown python review_html.py notes_pdf/<unit>_<stamp>_claude-review.json
-New round:  python3 review_html.py --new-round [--pdf <annotated PDF>] notes_pdf/<module>-<unit>_review.json
-            (records the reviewed version: the one printed on the PDF, or the last commit of notes.md)
+New round:  python3 review_html.py --new-round [--pdf <annotated PDF>] [--request "<the author's request>"] notes_pdf/<module>-<unit>_review.json
+            (one request of the author that adds items = one round, except that a second PDF transfer
+            while the transfer round is open joins it; otherwise refused while the latest round is
+            undecided, has an unreviewed note, or has accepted items not yet applied. Records the reviewed
+            version: the one printed on the PDF, or the last commit of notes.md)
 Decisions:  python3 review_html.py --decisions notes_pdf/<unit>_<stamp>_claude-review.json
 Applied:    python3 review_html.py --applied <site commit> [--check "<check and result>" ...] notes_pdf/<unit>_<stamp>_claude-review.json
             (marks every accepted item not yet marked as being in notes.md at that commit, adds a round with
@@ -550,8 +553,37 @@ def new_round(json_path, pdf=None, source=""):
     notes.md, which must equal the working copy. Items of the round get "round": <id>."""
     jp = Path(json_path).resolve()
     data = json.loads(jp.read_text())
+    last = data["rounds"][-1] if data.get("rounds") else None
+    if pdf and last and last.get("pdfs") and not last.get("applied"):
+        # A second PDF transfer while the transfer round is open joins that round (author, 2026-12-24).
+        top, rel = notes_repo(data, jp.parent.parent)
+        txt = subprocess.run(["pdftotext", "-layout", str(pdf), "-"], capture_output=True, text=True, check=True).stdout
+        m = re.search(r"Version of these notes:\s*([0-9a-f]{12})", txt)
+        if not m:
+            sys.exit(f"{pdf} shows no 'Version of these notes'. Print the notes again from the site.")
+        if m.group(1) != last["reviewed"]["version"]:
+            sys.exit(f"{pdf} shows version {m.group(1)}, but round {last['id']} reviews version "
+                     f"{last['reviewed']['version']}: print the notes of that version, or close the round first.")
+        last["pdfs"].append(Path(pdf).name)
+        last["source"] = last["source"] + f" + PDF {Path(pdf).name}"
+        jp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+        print(f"added {Path(pdf).name} to the open round {last['id']}. Give each new item \"round\": \"{last['id']}\".")
+        return
     if data.get("rounds") and not decisions(json_path):
         sys.exit(f"Round {data['rounds'][-1]['id']} is not complete: decide every item and mark every note Reviewed first.")
+    if data.get("rounds"):
+        # One request of the author = one round; a round is closed only when it is decided AND applied.
+        last = data["rounds"][-1]["id"]
+        js = jp.with_name(jp.stem + ".decisions.js")
+        dec = {}
+        if js.exists():
+            t = js.read_text()
+            dec = json.loads(t[t.index("{"):t.rindex("}") + 1]).get("decisions", {})
+        todo = [it["id"] for it in data["items"]
+                if it.get("round") == last and dec.get(it["id"]) == "accept" and not it.get("applied")]
+        if todo:
+            sys.exit(f"Round {last} is not applied: {len(todo)} accepted items are not in the notes "
+                     f"({', '.join(todo[:5])}{', ...' if len(todo) > 5 else ''}). Apply them and run --applied first.")
     top, rel = notes_repo(data, jp.parent.parent)
     if pdf:
         txt = subprocess.run(["pdftotext", "-layout", str(pdf), "-"], capture_output=True, text=True, check=True).stdout
@@ -564,7 +596,7 @@ def new_round(json_path, pdf=None, source=""):
         if not commit:
             sys.exit(f"No commit of {rel} has version {want}: the PDF was printed from uncommitted notes. "
                      "Find or commit that text first.")
-        source = source or f"PDF {Path(pdf).name}"
+        source = f"{source} (PDF {Path(pdf).name})" if source else f"PDF {Path(pdf).name}"
     else:
         commit = git(top, "log", "-1", "--format=%H", "--", rel).strip()
         if version(git(top, "show", f"{commit}:{rel}")) != version((top / rel).read_text()):
@@ -572,7 +604,10 @@ def new_round(json_path, pdf=None, source=""):
     info = commit_info(top, commit)
     info["version"] = version(git(top, "show", f"{commit}:{rel}"))
     rid = f"R{len(data.get('rounds', [])) + 1}"
-    data.setdefault("rounds", []).append({"id": rid, "reviewed": info, "source": source or "Claude's automated review"})
+    rnd = {"id": rid, "reviewed": info, "source": source or "Claude's automated review"}
+    if pdf:
+        rnd["pdfs"] = [Path(pdf).name]
+    data.setdefault("rounds", []).append(rnd)
     jp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
     print(f"round {rid}: notes.md at {info['commit'][:7]} ({info['date']}, {', '.join(info['branches'])}), version {info['version']}. "
           f'Give each new item "round": "{rid}".')
@@ -626,8 +661,9 @@ if __name__ == "__main__":
     elif "--new-round" in sys.argv:
         argv = sys.argv[1:]
         pdf = argv[argv.index("--pdf") + 1] if "--pdf" in argv else None
+        request = argv[argv.index("--request") + 1] if "--request" in argv else ""
         mark_pos = [a for a in argv if a.endswith(".json")]
-        new_round(mark_pos[0], pdf)
+        new_round(mark_pos[0], pdf, request)
     elif "--decisions" in sys.argv:
         decisions(args[0])
     else:
