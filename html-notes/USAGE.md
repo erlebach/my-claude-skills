@@ -252,6 +252,7 @@ The page reads the notes file again whenever its tab comes back into view. If th
 
 - **A paragraph is edited:** its notes follow it.
 - **A paragraph is deleted:** its notes move to the **N unattached** panel. Click **Reattach** on one, then click the paragraph to attach it to.
+- **Stepping reaches unattached notes too.** The step-through lists (All, To review, For AI, a colour) count them, and put them after the notes on the page. Stepping to one opens the **N unattached** panel at its card, so that you can review it there.
 - **A highlight's words are gone:** the highlight is unattached too, unless the AI resolved it. Fixing a passage is expected to change its words.
 - **A paragraph is split in two:** the note stays with the part that shares the most words with the old text.
 

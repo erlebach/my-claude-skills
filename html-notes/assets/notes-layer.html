@@ -675,7 +675,8 @@ function say(t){ toast.textContent=t; toast.classList.add('on'); clearTimeout(to
 function navEl(n){ const c=document.querySelector('.wmn-card[data-id="'+n.id+'"]'); return c&&c.getClientRects().length?c:where.get(n.id); }
 function navItems(m){       // the items of a list in page order. Deck cards live in their own layer, so there the order is that of their blocks.
   const f=MODES[m||mode][1], key=n=>DECK?where.get(n.id):navEl(n);
-  return data.notes.filter(n=>where.has(n.id)&&f(n)).sort((a,b)=>{ const x=key(a), y=key(b); return x===y?0:x.compareDocumentPosition(y)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1; });
+  const on=data.notes.filter(n=>where.has(n.id)&&f(n)).sort((a,b)=>{ const x=key(a), y=key(b); return x===y?0:x.compareDocumentPosition(y)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1; });
+  return on.concat(orphans().filter(f));    // unattached notes last: stepping reaches every note, also one whose paragraph is gone
 }
 /* Bring up the slide that holds a block, by pressing the deck's own arrow keys. Decks differ, so this asks nothing of them. */
 function showBlock(b){
@@ -704,12 +705,19 @@ function jump(d){
   const k=cur<0?(d>0?0:L.length-1):(Math.min(cur,L.length-1)+d+L.length)%L.length, n=L[k];
   if(!goTo(n)) return;
   cur=k; navPos.textContent=(cur+1)+'/'+L.length;
-  if(isVis(where.get(n.id))) say(MODES[mode][0].replace(/^· /,'')+': '+(cur+1)+' / '+L.length);
+  if(!where.has(n.id)||isVis(where.get(n.id))) say(MODES[mode][0].replace(/^· /,'')+': '+(cur+1)+' / '+L.length);
 }
 /* Bring an item on screen (on a deck, its slide) and flash it, and a highlight's words too. Used by stepping and the highlights panel. */
 let findT=null;
 function goTo(n){
   const b=where.get(n.id);
+  if(!b){     // unattached: open the panel of unattached notes and bring its card into view there
+    pnl.style.display='block'; hpnl.style.display='none'; panel();
+    const c=pnl.querySelector('.wmn-card[data-id="'+n.id+'"]'); if(!c) return false;
+    c.scrollIntoView({block:'nearest'}); stepId=n.id; peekId=null;
+    c.classList.remove('wmn-flash'); void c.offsetWidth; c.classList.add('wmn-flash'); setTimeout(()=>c.classList.remove('wmn-flash'),1700);
+    return true;
+  }
   if(DECK&&layer.querySelector('textarea')&&!isVis(b)){ say('Save or cancel the open note to go to another slide'); return false; }
   if(DECK){ if(!showBlock(b)) say('That note is on a slide that could not be opened'); else reveal(b); layout(); }
   const e=navEl(n); if(!DECK) e.scrollIntoView({block:'center'});
@@ -731,7 +739,7 @@ const hlSec=n=>(n.sec||[]).slice(-1)[0]||'';
 function hlOpen(v){ hpnl.style.display=v?'block':'none'; if(v){ pnl.style.display='none'; hlList(); hSearch.focus({preventScroll:true}); } }
 const hlBtn=btn('',()=>hlOpen(hpnl.style.display!=='block'),true); hlBtn.title='List, filter and search your highlights (H)';
 function hlShown(){         // page order; unattached highlights last
-  const q=hSearch.value.trim().toLowerCase(), A=[...navItems('hl'),...data.notes.filter(n=>isHl(n)&&!where.has(n.id))];
+  const q=hSearch.value.trim().toLowerCase(), A=navItems('hl');     // unattached highlights come last
   return A.filter(n=>(!hPick.size||hPick.has(n.hl.color))&&(!q||(n.hl.quote+' '+hlText(n)).toLowerCase().includes(q)));
 }
 function marked(t,q){       // t, with every match of q in a <mark>
@@ -815,7 +823,7 @@ function panel(){
   pnl.replaceChildren(el('div','wmn-old','Notes whose paragraph changed or disappeared. Reattach one by clicking a block of the page.'));
   for(const n of orphans()){
     const c=card(n); c.prepend(el('div','wmn-old','was near #'+(n.anchor||'?')+': '+n.fp.slice(0,60)+'…'));
-    if(canSave) c.querySelector('.wmn-meta').append(btn('Reattach',()=>{ picking=n; pnl.style.display='none'; status.className=''; status.textContent='Click the block to attach the note to (Esc cancels)'; },true));
+    if(canSave) (c.querySelector('.wmn-meta')||c.querySelector('.wmn-head')).append(btn('Reattach',()=>{ picking=n; pnl.style.display='none'; status.className=''; status.textContent='Click the block to attach the note to (Esc cancels)'; },true));
     pnl.append(c);
   }
   if(!orphans().length) pnl.style.display='none';

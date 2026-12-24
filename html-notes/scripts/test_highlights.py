@@ -211,8 +211,8 @@ def main():
         page.keyboard.press("h")
         ok(not page.is_visible(".wmn-hpanel"), "H closes the panel")
         names = page.evaluate("() => [...document.querySelectorAll('.wmn-bar select option')].map(o => o.textContent)")
-        ok("Highlights (2)" in names and "· Green (1)" in names and "· Yellow (1)" in names and not any("Blue" in x for x in names),
-           f"the step-through list has Highlights and one entry per colour in use {names}")
+        ok("Highlights (3)" in names and "· Green (1)" in names and "· Yellow (2)" in names and not any("Blue" in x for x in names),
+           f"the step-through list has Highlights and one entry per colour in use, unattached highlights counted {names}")
         page.select_option(".wmn-bar select", "cg")
         page.click(".wmn-bar >> text=▶")
         ok(page.evaluate(find) == ["a cat sat"], "stepping through one colour goes to its highlights")
@@ -900,6 +900,41 @@ if (!d) return; S[i].classList.remove('on'); i = Math.max(0, Math.min(2, i + d))
         ok(rp.evaluate("() => { const c = document.querySelector('.wmn-card[data-id=r1]'); return !!c && c.previousElementSibling.textContent.startsWith('Beta'); }")
            and "unattached" not in rp.inner_text(".wmn-bar"), "an edited paragraph between headings that repeat in every section keeps its note")
         rp.close()
+
+        # stepping reaches unattached notes too (last), and opens the unattached panel at the note's card
+        (d / "orph.html").write_text('<!doctype html><html><head><meta charset="utf-8"><title>orph</title></head><body><main>'
+                                     '<h2 id="s1">S</h2><p>A paragraph that stays.</p></main></body></html>')
+        base = {"tag": "P", "anchor": "s1", "k": 0, "created": "2026-01-01T00:00:00.000Z", "updated": "2026-01-01T00:00:00.000Z",
+                "status": "answered", "resolution": "an answer", "resolved": "2026-01-01T00:00:00.000Z"}
+        (d / "orph.notes.js").write_text("window.NOTES = " + json.dumps({"version": 1, "updated": "2026-01-01T00:00:00.000Z", "notes": [
+            dict(base, id="o1", fp="Aparagraphthatstays.", text="on the page", txt="A paragraph that stays."),
+            dict(base, id="o2", fp="Aparagraphthatisgonenow.", text="lost", txt="A paragraph that is gone now."),
+            dict(base, id="o3", fp="Anotherparagraphthatisgone.", text="closed", txt="Another paragraph that is gone.",
+                 reviewed="2026-01-02T00:00:00.000Z", collapsed=True)]}) + ";\n")
+        subprocess.run([sys.executable, str(Path(__file__).with_name("add_notes.py")), str(d / "orph.html")], check=True, capture_output=True)
+        op = page.context.browser.new_page()
+        op.on("pageerror", lambda e: errors.append(str(e)))
+        op.goto((d / "orph.html").as_uri())
+        op.wait_for_timeout(300)
+        op.select_option(".wmn-bar select", "review")
+        ok("To review (2)" in op.evaluate("() => document.querySelector('.wmn-bar select').selectedOptions[0].textContent"),
+           "the To review count includes the unattached note")
+        op.keyboard.press("ArrowRight")
+        op.keyboard.press("ArrowRight")
+        ok("2/2" in op.inner_text(".wmn-bar") and op.evaluate(
+            "() => { const p = document.querySelector('.wmn-panel:not(.wmn-hpanel)'); return getComputedStyle(p).display === 'block'"
+            " && !!p.querySelector('.wmn-card[data-id=o2].wmn-flash'); }"),
+           "stepping reaches the unattached note last and shows its card in the unattached panel")
+        op.keyboard.press("ArrowRight")
+        ok("1/2" in op.inner_text(".wmn-bar"), "stepping wraps from the unattached note to the first note")
+        op.select_option(".wmn-bar select", "all")
+        ok(op.evaluate("() => [...document.querySelectorAll('.wmn-panel:not(.wmn-hpanel) .wmn-card')].map(c => c.dataset.id).join()") == "o2,o3",
+           "the unattached panel lists a closed (reviewed) note too")
+        for _ in range(3):
+            op.keyboard.press("ArrowRight")
+        ok("3/3" in op.inner_text(".wmn-bar") and op.evaluate("() => !!document.querySelector('.wmn-panel .wmn-card[data-id=o3].wmn-flash')"),
+           "stepping through All reaches the closed unattached note")
+        op.close()
         ok(not errors, f"no page errors {errors}")
     sys.exit(1 if fails else 0)
 
