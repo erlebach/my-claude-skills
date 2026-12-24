@@ -517,6 +517,36 @@ def build(json_path):
     print((r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else "add_notes: no output")
 
 
+PLAYWRIGHT_PY = "/opt/miniconda3/bin/python"
+_ORPHANS = r"""
+import json, sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+    b = pw.chromium.launch(); p = b.new_page()
+    p.goto(Path(sys.argv[1]).resolve().as_uri()); p.wait_for_timeout(800)
+    btn = p.locator(".wmn-bar button", has_text="unattached")
+    ids = []
+    if btn.count() and btn.first.is_visible():
+        btn.first.click()
+        ids = p.evaluate("() => [...document.querySelectorAll('.wmn-panel:not(.wmn-hpanel) .wmn-card')].map(c => c.dataset.id)")
+    print(json.dumps(ids)); b.close()
+"""
+
+
+def unattached_notes(page, notes):
+    """Numbers of the notes that the page lists as "unattached", read from the page itself in headless Chromium,
+    because the notes layer also follows a note to a changed paragraph. None if the page could not be opened."""
+    if not page.exists():
+        return []
+    try:
+        r = subprocess.run([PLAYWRIGHT_PY, "-c", _ORPHANS, str(page)], capture_output=True, text=True, timeout=120)
+        ids = set(json.loads(r.stdout.strip().splitlines()[-1]))
+    except Exception:
+        return None
+    return [n["num"] for n in notes if n["id"] in ids]
+
+
 def decisions(json_path):
     data, _ = load(json_path)
     jp = Path(json_path).resolve()
@@ -534,12 +564,15 @@ def decisions(json_path):
     todo = [it["id"] for it in data["items"] if saved.get(it["id"]) == "accept" and not it.get("applied")]
     print(f"Accepted, not yet in the notes: {todo or 'none'}")
     nf = jp.with_name(jp.stem + ".notes.js")
-    open_notes = []
+    open_notes, gone = [], []
     if nf.exists():
         s = nf.read_text()
-        open_notes = [n["num"] for n in json.loads(s[s.index("{"):s.rindex("}") + 1])["notes"]
-                      if n.get("ai") or not n.get("reviewed")]
+        notes = json.loads(s[s.index("{"):s.rindex("}") + 1])["notes"]
+        open_notes = [n["num"] for n in notes if n.get("ai") or not n.get("reviewed")]
+        gone = unattached_notes(jp.with_suffix(".html"), notes)
     print(f"Notes not reviewed: {open_notes or 'none'}")
+    print("Notes not on the page (the page lists them under \"unattached\"; name them to the author): "
+          + ("not checked: the page could not be opened in headless Chromium" if gone is None else str(gone or "none")))
     done = not groups[None] and not open_notes
     print("Review complete: " + ("yes" if done else "no. notes.md stays unchanged until every item is "
                                  "accepted or rejected and every note is reviewed."))
