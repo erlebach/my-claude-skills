@@ -68,6 +68,19 @@ The files are in the skill: the checklist with examples `references/review-check
     1. Give each applied item that changed other files an `also_changed` list in `<module>-<unit>_review.json`: the paths, from the workspace folder, of the panels, slides, explainers, interactive, practice quiz and build sources that changed with it.
     2. Run `review_html.py --applied <site commit> --check "<check and result>" … <module>-<unit>_review.json`, with one `--check` for each check of step 9 of "The steps" and its result.
 
+    **Apply with the script, then inspect** (2026-12-24, three rounds). Run `python3 build/apply_review_round.py notes_pdf/<module>-<unit>_review <notes.md> [IDs of question items]`. It stops unless the review is complete. Apply question items and any item whose `change` is an instruction ("Delete the whole bullet") by hand, as the item says. Then check `notes.md` for these defects, which each happened once:
+
+    - a paragraph between two table rows (the script now moves a paragraph that follows a table row after the table; check anyway);
+    - a sentence that separates a colon from the table or list it introduces;
+    - an `{{< answer "Derivation" >}}` block with no `{{< /answer >}}` (the real build fails: "shortcode must be closed");
+    - an interactive link or other raw HTML inside an `answer` block: the block renders Markdown with raw HTML off, so Hugo drops it and warns "Raw HTML omitted". Put such a link on the section's "More practice:" line.
+
+    A fix that moves text or follows the item's own instruction changes no wording; list it in the `--check` of the round. Any change of wording needs an item.
+
+    **Correct your own accepted text with an `-r1` item before the applied commit.** When a check finds that text you wrote (for example a revision after a note) contradicts another accepted item or is imprecise, add `<id>-r1`, rebuild the page, and wait for the decision; do not commit the round with the wrong text.
+
+    **Decisions not on disk.** The review page saves decisions with its own save button, not through the notes layer. If the author says the decisions are made but `--decisions` disagrees, compare the modification time of `<module>-<unit>_review.decisions.js` with the build time of the page, and ask the author to reload the page and save.
+
     Each applied item then shows "✓ in the notes (<commit>)" and its other files, and its boxes are locked. The round, with its date, commit, items and checks, goes into the table "Rounds applied to the notes" at the top of the page. Mark each note with `resolve_notes.py … mark <id> fixed|answered|declined "…"`.
 8. **Never renumber items** after the author has opened the page: the decisions are keyed by `id`. To add items, give them new ids and rebuild; the notes layer and the decisions are kept.
 
@@ -171,6 +184,7 @@ The old answers files are `notes_pdf/<stem>_human-review_answers.md`. Their per-
     ```
 
     `review_html.py --decisions` prints the same list, and also the undecided items and the notes that the page lists as unattached (it opens the page in headless Chromium). **Name every unattached note to the author by its number** when you ask for Reviewed marks: an unattached note is not next to its item. The step-through lists of the page include unattached notes, after the others.
+
     `build/apply_review_round.py` runs the same check first, and stops without changing `notes.md` unless it prints "Review complete: yes" (author, 2026-12-24: overfitting R1 was applied while notes #1 and #6 were not Reviewed, and #6 was unattached). Never change `notes.md` for a review in any other way, and never mark a round applied to work around this check. The review is complete, and `notes.md` can change, only when every item is accepted or rejected and every note is reviewed. If the list is not empty, do not change `notes.md`. Answer the notes on the review page instead:
     1. If the item is still undecided, revise its `change` in `<module>-<unit>_review.json`. Keep the item's `id`, put the old proposal in `change_before`, and end `problem` with "(Proposal revised after your note #N.)". If the author has already accepted or rejected it, do not change it (see the next rule). Add a new item `<id>-r1` instead, which says which item it replaces.
     2. Compute each new number in the review numbers script.
@@ -205,6 +219,9 @@ The author made these decisions in the first three reviews (2026-12-14 to 2026-1
 | Regression and classification | Regression predicts a quantity, not "a number": a digit used as a name is a class. |
 | Money in intervals | Interval ends are in thousands of dollars: \( (122, 216] \), with "in $1,000". Amounts outside intervals keep their commas: 122,000. |
 | Math after a colon | A thin space (U+2009), not a normal space (rule in `course_site/CLAUDE.md`). |
+| Every figure is cited (author, 2026-12-24) | Each mention of a figure, plot, dendrogram or curve links to the interactive step (with its options in the address) or the explainer figure that draws it. Check in a browser that the link opens that step. In the text, tell the reader to press N, not →, to go to the next stage: on the author's copies the notes layer takes the arrow keys. |
+| Numbers up to ten (author, 2026-12-24) | In prose, write zero to ten as words ("three clusters", "the SSE is zero"). Keep digits in math, formulas, tables, worked calculations, values with units and labels (C3, step 22, Predict question 5). |
+| Links to the explainers (author, 2026-12-24, M4U2-01) | One line after the unit-page line of the notes: "Two visual explainers show the same examples as figures: [title](/explainers/<file>.html) for …". Add it to a unit when its round is applied. |
 | Short notation in a narrow column | Join its parts with non-breaking spaces (U+00A0), as in "(1, 4) → no" (after the comma, and on both sides of the arrow), so that it never wraps. |
 
 ## Decisions for one unit only
