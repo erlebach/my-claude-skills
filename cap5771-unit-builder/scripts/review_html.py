@@ -169,7 +169,10 @@ def item_html(it, notes_url):
 CSS = """
 :root { --nobg:#fde8e6; --no:#a3261b; --ink:#1d2430; --dim:#5b6575; --line:#d9dee6; --ok:#1f7a4d; --okbg:#e7f5ee; --warn:#8a5a00; --warnbg:#fff4dc; --q:#3b4fa8; --qbg:#eaeefc; }
 * { box-sizing: border-box; }
-body { font: 17px/1.55 Georgia, "Times New Roman", serif; color: var(--ink); margin: 0; background: #fafbfc; }
+/* Georgia draws the digit 0 like a small letter o; take the digits from Times New Roman (author, 2026-12-25) */
+@font-face { font-family: "Review digits"; src: local("Times New Roman"), local("TimesNewRomanPSMT"); unicode-range: U+0030-0039; }
+@font-face { font-family: "Review digits"; font-weight: 700; src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"); unicode-range: U+0030-0039; }
+body { font: 17px/1.55 "Review digits", Georgia, "Times New Roman", serif; color: var(--ink); margin: 0; background: #fafbfc; }
 main { max-width: 860px; margin: 0 auto; padding: 1rem 1.2rem 6rem; }
 h1 { font: 600 1.6rem/1.25 system-ui, sans-serif; margin: 1.2rem 0 .4rem; }
 h2 { font: 600 1.15rem/1.3 system-ui, sans-serif; margin: 2rem 0 .6rem; padding-top: .4rem; border-top: 1px solid var(--line); }

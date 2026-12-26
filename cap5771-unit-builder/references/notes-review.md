@@ -221,6 +221,7 @@ The author made these decisions in the first three reviews (2026-12-14 to 2026-1
 | Math after a colon | A thin space (U+2009), not a normal space (rule in `course_site/CLAUDE.md`). |
 | Every figure is cited (author, 2026-12-24) | Each mention of a figure, plot, dendrogram or curve links to the interactive step (with its options in the address) or the explainer figure that draws it. Check in a browser that the link opens that step. In the text, tell the reader to press N, not →, to go to the next stage: on the author's copies the notes layer takes the arrow keys. |
 | Numbers up to ten (author, 2026-12-24) | In prose, write zero to ten as words ("three clusters", "the SSE is zero"). Keep digits in math, formulas, tables, worked calculations, values with units and labels (C3, step 22, Predict question 5). |
+| Class names (author, 2026-12-25) | In prose, write a class name in backquotes: "the five `no` customers", "class `yes`". Math and table cells stay as they are. |
 | Links to the explainers (author, 2026-12-24, M4U2-01) | One line after the unit-page line of the notes: "Two visual explainers show the same examples as figures: [title](/explainers/<file>.html) for …". Add it to a unit when its round is applied. |
 | Short notation in a narrow column | Join its parts with non-breaking spaces (U+00A0), as in "(1, 4) → no" (after the comma, and on both sides of the arrow), so that it never wraps. |
 
