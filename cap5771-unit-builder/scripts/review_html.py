@@ -107,6 +107,23 @@ def round_of(data, it):
     return it.get("round", data["rounds"][0]["id"] if data.get("rounds") else None)
 
 
+def link_groups(data):
+    """Items that one choice decides together: id -> the other ids of its group. An item names its partners
+    in "with"; the link works in both directions, and through a chain."""
+    by = {it["id"]: it for it in data["items"]}
+    group = {}
+    for it in data["items"]:
+        for o in it.get("with", []):
+            if o not in by or o == it["id"]:
+                sys.exit(f"{it['id']}: \"with\" names {o}, which is not another item of this file.")
+            if round_of(data, by[o]) != round_of(data, it):
+                sys.exit(f"{it['id']}: \"with\" names {o}, an item of another round.")
+            joined = group.get(it["id"], {it["id"]}) | group.get(o, {o})
+            for i in joined:
+                group[i] = joined
+    return {i: [x for x in by if x in g and x != i] for i, g in group.items()}
+
+
 def load(json_path):
     data = json.loads(Path(json_path).read_text())
     root = Path(json_path).resolve().parent.parent
@@ -144,10 +161,14 @@ def item_html(it, notes_url):
                if it.get("also_changed") else "")
     applied = (f'<span class="badge applied">✓ in the notes ({html.escape(str(it["applied"]))})</span>'
                if it.get("applied") else "")
+    linked = it.get("_with", [])
+    linkline = (f'<div class="linked"><b>Linked with</b> '
+                + ", ".join(f'<a href="#{o}">{o}</a>' for o in linked)
+                + ": one choice accepts, rejects or clears them together.</div>" if linked else "")
     yours = (f'<div class="yours"><b>Your comment (PDF page {it.get("page", "?")}):</b> {md(it.get("comment", ""), notes_url)}</div>'
              if human else "")
     return f"""
-<section class="item {it.get('verdict', 'valid')} {action}{' human' if human else ''}{' applied' if it.get('applied') or it.get('_closed') else ''}" id="{it['id']}" data-id="{it['id']}" data-round="{html.escape(str(it.get('round', '')))}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}">
+<section class="item {it.get('verdict', 'valid')} {action}{' human' if human else ''}{' applied' if it.get('applied') or it.get('_closed') else ''}" id="{it['id']}" data-id="{it['id']}" data-round="{html.escape(str(it.get('round', '')))}" data-kind="{it.get('kind', 14)}" data-default="{str(bool(it.get('accept_default'))).lower()}" data-with="{' '.join(linked)}">
   <div class="ihead">
     <label class="acc{' sugg' if it.get('accept_default') and not human else ''}"><input type="checkbox" class="accept" aria-describedby="{it['id']}-t"{dis}> Accept</label>
     <label class="rej{' sugg' if not it.get('accept_default') and not human else ''}"><input type="checkbox" class="reject" aria-describedby="{it['id']}-t"{dis}> Reject</label>
@@ -157,6 +178,7 @@ def item_html(it, notes_url):
     <span class="conf">confidence: {it.get('confidence', '')}</span>
   </div>
   <div class="loc">Line {it.get('line', '?')} · <a href="{link}" target="_blank" rel="noopener">{html.escape(it.get('section', ''))} ↗</a> <span class="runs">({html.escape(runs)})</span></div>
+  {linkline}
   {yours}
   <div class="now"><b>Now:</b><blockquote>{md(it['quote'], notes_url)}</blockquote></div>
   <div class="problem"><b>{'My answer' if human else 'Problem'}:</b> {md(it.get('problem', ''), notes_url)}</div>
@@ -213,6 +235,7 @@ h2 { font: 600 1.15rem/1.3 system-ui, sans-serif; margin: 2rem 0 .6rem; padding-
 #stale.on { display: block; }
 .item.applied .acc, .item.applied .rej, .item.applied input { cursor: default; }
 .yours { background: var(--qbg); border-radius: 6px; padding: .35rem .7rem; margin: .4rem 0; }
+.linked { background: var(--qbg); color: var(--q); border-radius: 6px; padding: .25rem .7rem; margin: .4rem 0; font: 14px/1.4 system-ui, sans-serif; }
 .conf, .runs { color: var(--dim); font-size: 13px; }
 .loc { font: 13px/1.4 system-ui, sans-serif; color: var(--dim); margin: .35rem 0 .2rem; }
 .now blockquote { margin: .2rem 0 .4rem; padding: .3rem .8rem; border-left: 3px solid var(--line); background: #f5f6f8; }
@@ -366,7 +389,10 @@ JS = r"""
     if (!confirm('Clear every Accept and Reject?')) return;
     items.filter(it => !it.classList.contains('applied')).forEach(it => delete state.decisions[it.dataset.id]); paint(); write(); });
   // Accept and Reject exclude each other; a click on the checked box clears the item
-  const choose = (id, v, on) => { if (on) state.decisions[id] = v; else delete state.decisions[id]; paint(); write(); };
+  // linked items (data-with) get the same choice; an item already in the notes never changes
+  const group = id => [id, ...(items.find(it => it.dataset.id === id).dataset.with || '').split(' ').filter(Boolean)]
+    .filter(i => !items.find(it => it.dataset.id === i).classList.contains('applied'));
+  const choose = (id, v, on) => { for (const i of group(id)) { if (on) state.decisions[i] = v; else delete state.decisions[i]; } paint(); write(); };
   items.forEach(it => { const id = it.dataset.id;
     acc[id].addEventListener('change', e => choose(id, 'accept', e.target.checked));
     rej[id].addEventListener('change', e => choose(id, 'reject', e.target.checked)); });
@@ -459,7 +485,9 @@ def build(json_path):
     kind_opts = "".join(f'<option value="{k}">{k}. {KINDS.get(k, "Other")} ({sum(it.get("kind") == k for it in items)})</option>' for k in kinds)
     body, sec = [], None
     closed = {r["id"] for r in data["rounds"] if r.get("applied")}
+    links = link_groups(data)
     for it in items:
+        it["_with"] = links.get(it["id"], [])
         it["_closed"] = round_of(data, it) in closed
         if it.get("section") != sec:
             sec = it.get("section")
@@ -506,7 +534,7 @@ def build(json_path):
   <li><b>Reviewer:</b> {html.escape(data.get('reviewer', ''))}, {html.escape(data.get('reviewed_on', ''))}. Numbers: <code>{html.escape(data.get('numbers_script', ''))}</code>.</li>
   <li><b>Items:</b> {len(items)}: {n_valid} valid, {n_doubt} doubtful, {n_q} question{'' if n_q == 1 else 's'}.</li>
   <li><b>Page built:</b> {built}. If this page is rebuilt while it is open, a red bar asks you to reload it.</li>
-  <li><b>How to use:</b> check Accept or Reject on every item. An accepted item will be applied. Every item starts undecided; the colored box is Claude's suggestion (green: accept, red: reject). ◀ ▶, or the keys J and K, go through the items that the current filter shows. The review is complete when every item is accepted or rejected and every note is marked Reviewed. To change a proposal or answer a question, add a note to the item (hover, then the gold +). In Chrome, click "Connect folder" once and choose the folder that holds this page, <code class="folder">notes_pdf</code>: every change is then saved to <code>{stem}.decisions.js</code> there. The section links open your preview on port 1313.</li>
+  <li><b>How to use:</b> check Accept or Reject on every item. An accepted item will be applied. A choice on an item marked "Linked with" also sets the items that it names. Every item starts undecided; the colored box is Claude's suggestion (green: accept, red: reject). ◀ ▶, or the keys J and K, go through the items that the current filter shows. The review is complete when every item is accepted or rejected and every note that shows a Reviewed button is marked Reviewed. To change a proposal or answer a question, add a note to the item (hover, then the gold +). In Chrome, click "Connect folder" once and choose the folder that holds this page, <code class="folder">notes_pdf</code>: every change is then saved to <code>{stem}.decisions.js</code> there. The section links open your preview on port 1313.</li>
 </ul>
 {rounds_html}
 {''.join(body)}
@@ -550,6 +578,16 @@ def unattached_notes(page, notes):
     return [n["num"] for n in notes if n["id"] in ids]
 
 
+def to_review(n):
+    """The card shows a Reviewed button (same condition as in html-notes/assets/notes-layer.html)."""
+    return bool((n.get("status") and not n.get("reviewed")) or n.get("was"))
+
+
+def to_answer(n):
+    """The author wrote or queued something that Claude has not answered."""
+    return bool(n.get("ai") or ((n.get("text") or "").strip() and not n.get("status")))
+
+
 def decisions(json_path):
     data, _ = load(json_path)
     jp = Path(json_path).resolve()
@@ -567,18 +605,23 @@ def decisions(json_path):
     todo = [it["id"] for it in data["items"] if saved.get(it["id"]) == "accept" and not it.get("applied")]
     print(f"Accepted, not yet in the notes: {todo or 'none'}")
     nf = jp.with_name(jp.stem + ".notes.js")
-    open_notes, gone = [], []
+    open_notes, unanswered, gone = [], [], []
     if nf.exists():
         s = nf.read_text()
         notes = json.loads(s[s.index("{"):s.rindex("}") + 1])["notes"]
-        open_notes = [n["num"] for n in notes if n.get("ai") or not n.get("reviewed")]
+        open_notes = [n["num"] for n in notes if to_review(n)]
+        unanswered = [n["num"] for n in notes if to_answer(n)]
         gone = unattached_notes(jp.with_suffix(".html"), notes)
-    print(f"Notes not reviewed: {open_notes or 'none'}")
+    print(f"Notes for the author to review: {open_notes or 'none'}")
+    print(f"Notes for Claude to answer: {unanswered or 'none'}")
     print("Notes not on the page (the page lists them under \"unattached\"; name them to the author): "
           + ("not checked: the page could not be opened in headless Chromium" if gone is None else str(gone or "none")))
-    done = not groups[None] and not open_notes
+    split = sorted({tuple(sorted([i, *w])) for i, w in link_groups(data).items() if len({saved.get(x) for x in [i, *w]}) > 1})
+    if split:
+        print("Linked items with different choices (choose again on one of them): " + "; ".join(", ".join(g) for g in split))
+    done = not groups[None] and not open_notes and not unanswered and not split
     print("Review complete: " + ("yes" if done else "no. notes.md stays unchanged until every item is "
-                                 "accepted or rejected and every note is reviewed."))
+                                 "accepted or rejected, linked items agree and every note is answered and reviewed."))
     print("Notes on items: python3 ~/.claude/skills/html-notes/scripts/resolve_notes.py "
           f"{jp.with_suffix('.html')} list --all")
     return done
