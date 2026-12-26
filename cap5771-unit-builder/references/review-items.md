@@ -20,7 +20,7 @@ The generator `~/.claude/skills/cap5771-unit-builder/scripts/review_html.py` tur
   "numbers_script": "build/module-03/unit1_auto_review_numbers.py",
   "items": [
     {
-      "id": "M3U1-01",
+      "id": "R1M3U1-01",
       "line": 123,
       "section": "Fewer candidates",
       "anchor": "fewer-candidates",
@@ -40,7 +40,7 @@ The generator `~/.claude/skills/cap5771-unit-builder/scripts/review_html.py` tur
 }
 ```
 
-- `id`: unit tag and a two-digit number, in line order (`M3U1-07`). It never changes once the author has seen the file. An answer to an author's PDF comment gets an id with H and the comment's number: `M3U1-H07`.
+- `id`: the round, the unit tag and a number (author, 2026-12-26): `R2M2U2-70` is round 2, module 2, unit 2, item 70. The number continues through the rounds of a unit and never restarts. Items made before 2026-12-26 have no round in their id (`M3U1-07`) and keep it. A new version of an accepted item, only while its round is ongoing, ends with `-r1` (`R3M2U2-83-r1`). It never changes once the author has seen the file. An answer to an author's PDF comment gets an id with H and the comment's number: `R3M3U1-H07`.
 - `source`: `claude` (a finding of the automated review; the default) or `human` (Claude's answer to one of the author's PDF comments; labeled "human" on the page, with no suggested box). A `human` item also has `page` (the PDF page) and `comment` (the author's comment, quoted); its `problem` holds Claude's answer.
 - `kind`: 1 to 18 from the checklist (`references/review-checklist.md`); 14 is "other".
 - `round`: the id of the item's round. Written by Claude when it adds the item.

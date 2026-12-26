@@ -52,6 +52,7 @@ def site_links(text, notes_url=None):
         return f'<a href="{html.escape(href)}">{m.group(3)} ↗</a>'
     text = re.sub(r'\{\{<\s*interactive\s+"([^"]+)"(?:\s+"([^"]*)")?\s*>\}\}(.*?)\{\{<\s*/interactive\s*>\}\}',
                   inter, text, flags=re.S)
+    text = re.sub(r"\]\(/(?=[a-z])", f"]({PREVIEW}/", text)      # a root-relative link, such as /explainers/x.html
     if notes_url:
         text = re.sub(r"\]\(#", f"]({PREVIEW}{notes_url}#", text)
     return text
@@ -579,8 +580,12 @@ def unattached_notes(page, notes):
 
 
 def to_review(n):
-    """The card shows a Reviewed button (same condition as in html-notes/assets/notes-layer.html)."""
-    return bool((n.get("status") and not n.get("reviewed")) or n.get("was"))
+    """The author has something to review: an answer of Claude, or a changed paragraph under a note with text.
+    An empty highlight whose paragraph changed does not count, although its card shows a Reviewed button
+    (author, 2026-12-26): a rebuild of the page changes the "Rounds" table and the items."""
+    if n.get("status") and not n.get("reviewed"):
+        return True
+    return bool(n.get("was") and ((n.get("text") or "").strip() or n.get("status")))
 
 
 def to_answer(n):
