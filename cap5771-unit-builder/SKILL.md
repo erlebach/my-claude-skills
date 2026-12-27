@@ -31,6 +31,7 @@ Students do not use the textbook. The course notes replace it. They are written 
 | Invented for the course | The running example and its numbers. |
 
 - Do not cite textbook section numbers to students, and never point them to a Kumar deck: the decks are not ADA compliant, and the site neither links to them nor hosts them. A "Take it further" item points to a source that students can reach and that is accessible, or to nothing.
+- **Every link is as specific as possible** (author, 2026-12-27), in notes, panels, slides, explainers and interactives: the section, the step of an interactive with its options (`mode=explore&step=…`), the question (`mode=predict&q=5`), the card topic (`mode=cards&group=…`) or the figure (`#s3`), not the top of a page. Link a whole page only when the sentence is about the whole page. Open each new link to check it.
 - The textbook edition matters only for the source check. The staged pages are the 1st edition (2006); the attribution names the 2nd edition (Pearson, 2019).
 - The staged pages have printing defects and the author's handwritten margin notes. `references/textbook-defects.md` lists them and the form the notes use. Add each new one you find.
 

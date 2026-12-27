@@ -296,6 +296,7 @@ JS = r"""
   let state = {updated: null, decisions: {}, complete: null};
   const ROUND = document.body.dataset.last, CLOSED = document.body.dataset.lastApplied === '1';
   const roundIds = items.filter(it => it.dataset.round === ROUND).map(it => it.dataset.id);
+  let saved = false;   // true when the decisions file on disk holds the state of this page
   const isComplete = () => !!state.complete && !CLOSED && state.complete.round === ROUND && [...state.complete.items].sort().join() === [...roundIds].sort().join();
   const fixed = new Set(items.filter(it => acc[it.dataset.id].disabled).map(it => it.dataset.id));   // items of closed rounds
   const upgrade = d => { const out = {};
@@ -310,7 +311,7 @@ JS = r"""
   let local = null; try { local = JSON.parse(localStorage.getItem(KEY) || 'null');
     for (const f of FORMER) if (!local) local = JSON.parse(localStorage.getItem('review-decisions:' + f) || 'null'); } catch (e) {}
   for (const src of [file, local].filter(Boolean).sort((a, b) => (a.updated || '').localeCompare(b.updated || '')))
-    state.decisions = upgrade(src.decisions), state.updated = src.updated, state.complete = src.complete || null;
+    state.decisions = upgrade(src.decisions), state.updated = src.updated, state.complete = src.complete || null, saved = src === file;
   const paint = () => {
     let a = 0, r = 0;
     items.forEach(it => { const d = state.decisions[it.dataset.id];
@@ -349,8 +350,9 @@ JS = r"""
     b.classList.toggle('hidden', CLOSED); b.textContent = c ? 'Reopen round' : 'Round complete'; b.disabled = !c && o.length > 0;
     b.title = c ? `Round ${ROUND} is complete: nothing can be added to it. Reopen it to change a choice or to let Claude add items.`
       : o.length ? `Round ${ROUND} is not ready: ${o.join('; ')}.` : `Close round ${ROUND}: Claude can then apply it, and adds nothing more to it.`;
-    t.textContent = CLOSED ? `${ROUND}: in the notes` : c ? `✓ ${ROUND} complete` + (o.length ? ', but ' + o.join('; ') : '') : `${ROUND} open: ` + (o.length ? o.join('; ') : 'ready to complete');
-    t.className = CLOSED || (c && !o.length) ? 'on' : 'off';
+    const uns = c && !saved;   // the click is not on disk, so Claude cannot see it
+    t.textContent = uns ? `${ROUND} complete in this browser only, NOT SAVED: click "Connect folder"` : CLOSED ? `${ROUND}: in the notes` : c ? `✓ ${ROUND} complete` + (o.length ? ', but ' + o.join('; ') : '') : `${ROUND} open: ` + (o.length ? o.join('; ') : 'ready to complete');
+    t.className = CLOSED || (c && !o.length && !uns) ? 'on' : 'off';
     for (const id of ['all', 'clear']) document.getElementById(id).disabled = c;
   }
   const watchNotes = () => readNotes().then(paintRound);
@@ -358,7 +360,7 @@ JS = r"""
     if (isComplete()) { if (!confirm(`Reopen round ${ROUND}? Claude can then add items to it again.`)) return; state.complete = null; }
     else { await readNotes(); if (left().length) { paintRound(); return; }
       state.complete = {round: ROUND, at: new Date().toISOString(), items: roundIds}; }
-    paint(); write(); });
+    paint(); write(true); });
   setInterval(watchNotes, 2000);
   // step through the items that the current filter shows (J next, K previous)
   let cur = -1, moved = false;
@@ -420,20 +422,29 @@ JS = r"""
   const ASK = `click "Connect folder" and choose the folder ${FNAME} (${FOLDER}), which holds this page`;
   document.getElementById('connect').title = `Choose the folder ${FOLDER}, which holds this page. Every change is then saved to ${STEM}.decisions.js there.`;
   document.querySelectorAll('.folder').forEach(e => e.textContent = FOLDER);
-  const idb = () => new Promise((ok, no) => { const r = indexedDB.open('review-decisions', 1);
+  // one connection for the whole folder: the handle is shared by every page here and by the notes layer (its database 'wmn')
+  const DIRKEY = 'dir:' + location.pathname.replace(/[^/]*$/, '');
+  const idb = name => new Promise((ok, no) => { const r = indexedDB.open(name, 1);
     r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-  const idbGet = async k => { const db = await idb(); return new Promise(ok => { const q = db.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); };
-  const idbPut = async (k, v) => { const db = await idb(); db.transaction('h', 'readwrite').objectStore('h').put(v, k); };
+  const idbGet = async (k, name) => { const db = await idb(name); return new Promise(ok => { const q = db.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); };
+  const idbPut = async (k, v) => { const db = await idb('wmn'); db.transaction('h', 'readwrite').objectStore('h').put(v, k); };
   const say = (t, ok) => { syncEl.textContent = t; syncEl.className = ok ? 'on' : 'off'; };
-  async function write() {
+  // the shared handle, then one saved by an older version of this page
+  const stored = async () => { let h = await idbGet(DIRKEY, 'wmn');
+    for (const k of [STEM, ...FORMER]) if (!h) h = await idbGet(k, 'review-decisions'); return h; };
+  // write runs after a click, so the browser may ask for the permission again; pick: also open the folder picker
+  async function write(pick) {
     state.updated = new Date().toISOString();
     localStorage.setItem(KEY, JSON.stringify(state));
+    saved = false; paintRound();
+    if (!dir) dir = await stored() || null;
+    if (!dir && pick && window.showDirectoryPicker) { document.getElementById('connect').click(); return; }
     if (!dir) { say(window.showDirectoryPicker ? 'Not saved to file: ' + ASK : 'Saved in this browser only (use Chrome to save to file)', false); return; }
     try {
-      if ((await dir.queryPermission({mode: 'readwrite'})) !== 'granted') { say('Not saved to file: ' + ASK, false); return; }
+      if ((await dir.queryPermission({mode: 'readwrite'})) !== 'granted' && (await dir.requestPermission({mode: 'readwrite'})) !== 'granted') { say('Not saved to file: ' + ASK, false); return; }
       const fh = await dir.getFileHandle(STEM + '.decisions.js', {create: true}); const w = await fh.createWritable();
       await w.write('window.REVIEW_DECISIONS = ' + JSON.stringify({page: STEM, updated: state.updated, complete: state.complete, decisions: state.decisions}, null, 1) + ';\n');
-      await w.close(); say('✓ Saved to ' + STEM + '.decisions.js', true);
+      await w.close(); say('✓ Saved to ' + STEM + '.decisions.js', true); saved = true; paintRound();
     } catch (e) { say('Not saved: ' + e.message, false); }
   }
   document.getElementById('connect').addEventListener('click', async () => {
@@ -441,7 +452,7 @@ JS = r"""
       if (dir) await dir.requestPermission({mode: 'readwrite'});
       try { await d.getFileHandle(STEM + '.html'); }
       catch (e) { say(`Wrong folder: "${d.name}" does not hold this page. Choose ${FNAME} (${FOLDER}).`, false); return; }
-      dir = d; await idbPut(STEM, dir); write(); } catch (e) { say('Folder not connected: ' + ASK, false); }
+      dir = d; await idbPut(DIRKEY, dir); write(); } catch (e) { say('Folder not connected: ' + ASK, false); }
   });
   document.getElementById('copy').addEventListener('click', () => {
     navigator.clipboard.writeText(JSON.stringify({page: STEM, updated: state.updated, complete: state.complete, decisions: state.decisions}, null, 1));
@@ -461,7 +472,7 @@ JS = r"""
     acc[id].addEventListener('change', e => choose(id, 'accept', e.target.checked));
     rej[id].addEventListener('change', e => choose(id, 'reject', e.target.checked)); });
   if (!window.showDirectoryPicker) document.getElementById('connect').classList.add('hidden');
-  (async () => { let h = await idbGet(STEM); for (const f of FORMER) if (!h) h = await idbGet(f); return h; })().then(async h => { if (h) { dir = h; const p = await h.queryPermission({mode: 'readwrite'});
+  stored().then(async h => { if (h) { dir = h; const p = await h.queryPermission({mode: 'readwrite'});
       say(p === 'granted' ? '✓ Folder connected' : 'Not saved to file: ' + ASK, p === 'granted'); }
     else say(file ? 'Loaded ' + STEM + '.decisions.js' : 'Not saved to file yet', !!file); });
   // a rebuilt page writes <stem>.build.js; load it again when the tab gets focus, and compare

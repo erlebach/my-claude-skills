@@ -7,7 +7,7 @@ The kinds below come from the author's reviews of earlier units. They are where 
 ## Kinds of problem
 
 1. **Unclear reference.** "That section", "it", "this", "the table above", "the previous step": the reader cannot tell what it refers to without searching. Name it, or link to it.
-2. **A mention without a link.** A mention of another module, unit, section, dataset, interactive or Python page that has no link. The link uses Hugo `ref` (relative), never a full address.
+2. **A mention without a link.** A mention of another module, unit, section, dataset, interactive or Python page that has no link. The link uses Hugo `ref` (relative), never a full address. The link is as specific as possible (author, 2026-12-27): the section of the module or unit, the step of the interactive with its options, the question, the card topic, or the figure of the explainer (`#s3`), not the top of a page. A link that could be more specific is a finding too.
 3. **A number or a result without its derivation.** A value that a student cannot recompute from what the notes give: a probability, a mean, a standard deviation, an error, a gain. Propose the derivation, in a closed block `{{< answer "Derivation" >}}…{{< /answer >}}`. Compute every number that you propose with a script (Python), and give the script's output.
 4. **An imprecise or wrong statement.** A definition or a claim that is too loose, too strong, or false: a wrong inequality (> where ≥ is right), a rule with exceptions not stated, a word used in two meanings. Check disputed points against the textbook text.
 5. **Missing explanation.** A step that is stated but not explained; an idea that a student would ask "why?" about; a claim with no example; a story or an example whose point is not stated.
