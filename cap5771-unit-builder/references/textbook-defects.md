@@ -18,6 +18,7 @@ The staged PDFs carry handwritten notes by the author, for example "More expnsiv
 | 2.4.1, d/(1 + d) | 10 → 0.90 (cut off) | 0.909 (rounded) |
 | 2.4.5, Example 2.18 | ‖y‖ = 2.24 | √6 = 2.45; the cosine 0.31 is right |
 | 2.4.6, Eq. 2.16, weighted similarity | Σ wₖδₖsₖ / Σ δₖ with Σ wₖ = 1, which gives 1/n instead of 1 when every sₖ = 1 | Σ wₖδₖsₖ / Σ wₖδₖ, which gives 1 and reduces to Eq. 2.15 with equal weights |
+| 2.3.7, simple functions (1/x) | "for all sets of values, the transformation 1/x reverses the order" | only for values of the same sign; the notes say "for positive values" (−1 < 2, and 1/x keeps the order: −1 < 0.5) |
 
 ## Chapter 3 (staged pages are the 2nd edition)
 
@@ -43,6 +44,7 @@ The Module 3 textbook PDFs (`m03_ch03-*`) are the 2nd edition (2019), not the 1s
 | 5.5.6, Hopkins statistic, Eq. 5.17 | H = Σw / (Σu + Σw), and the sentence "values near 0 and 1 indicate highly clustered and regularly distributed data" matches that form; but the example values (0.56 for random data, 0.95 for well-separated clusters) need Σu on top | H = Σu / (Σu + Σw): clustered data near 1, random near 0.5, evenly spread near 0; the notes say that some texts use the other form |
 | 5.5.3, "General Comments", silhouette against K | measures that combine cohesion and separation "will tend to decrease until the natural set of clusters is found and start increasing once clusters are being split too finely" | a measure for which higher is better (the silhouette) tends to peak at the natural K; one for which lower is better (the SSE) falls fast until then and slowly after |
 | 5.5.3 and 5.5.6 | the author's margin notes and web addresses (for example "If each point is a cluster, silhouette coefficient is 1", "Create an exercise to demonstrate this") | not book text |
+| 5.2, K-means and different types of clusters | the SSE "is minimized by globular clusters of equal size and density or by clusters that are well separated" | not always true for well-separated clusters: K-means can split a large cluster and merge two small far ones (example in `build/module-04/unit1_auto_review_numbers.py`: SSE 15.14 against 19.91); the notes get this correction with review round R3 (R3M4U1-99) |
 
 ## Chapter 6 (classification: alternative techniques), and the Module 5 decks
 
