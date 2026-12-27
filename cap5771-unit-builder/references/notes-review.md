@@ -77,7 +77,7 @@ The files are in the skill: the checklist with examples `references/review-check
 
     A fix that moves text or follows the item's own instruction changes no wording; list it in the `--check` of the round. Any change of wording needs an item.
 
-    **A check finds a fault in the accepted text.** While the round is open, add an `-r1` item. When the author has clicked "Round complete", do not touch the page: apply the round as the author accepted it, report the fault in the chat with the proposed text, and put the correction into the next round, with the author's yes (author, 2026-12-26; this replaces the earlier rule to reopen the round). Do not push while the notes hold a known fault, unless the author says so.
+    **A mechanical check, or a review that the author asked for, finds a fault in the accepted text.** While the round is open, add an `-r1` item. When the author has clicked "Round complete", do not touch the page: apply the round as the author accepted it, report the fault in the chat with the proposed text, and put the correction into the next round, with the author's yes (author, 2026-12-26; this replaces the earlier rule to reopen the round). Do not push while the notes hold a known fault, unless the author says so.
 
     **Decisions not on disk.** The review page saves decisions with its own save button, not through the notes layer. If the author says the decisions are made but `--decisions` disagrees, compare the modification time of `<module>-<unit>_review.decisions.js` with the build time of the page, and ask the author to reload the page and save.
 
@@ -118,8 +118,7 @@ Do them in this order. Steps 1 to 5 change no file of the site. The author appro
 
     Back up each `.notes.js` file before a rebuild. After it, run `add_notes.py` and confirm that the `.notes.js` files are unchanged (see "Pages with the author's notes layer" in `SKILL.md`).
 8. **Record what was applied** in the `JOURNAL.md` entry: the differences from the proposals, the derived files changed, and the items still open. (Before 2026-12-19, this went into the answers file, under "What was applied (date)".)
-9. **Verify** as for any change to a unit (`references/verification.md`):
-    - A source check of the new and changed passages only, by a fresh `sonnet` agent. Name the statements from your own knowledge.
+9. **Verify** with the mechanical checks below, and nothing else (author, 2026-12-27; see "The checks must end" in "Rules"). No source check and no content review:
     - The Hugo check build, with no error and no warning.
     - `build/module-NN/check_displayed_claims.py` (and `--break` fails), `build/module-NN/check_data_links.py`, `build/check_notes_anchors.py`, `build/check_static_data_links.py`.
     - `check_autofit.py` of `md_to_yaml` if slides changed: no slide at the floor.
@@ -172,6 +171,11 @@ The old answers files are `notes_pdf/<stem>_human-review_answers.md`. Their per-
     - **Complete** (clicked): Claude applies the round and adds nothing to it. The build stops if its items change. A later finding goes into the next round, which starts when the author asks for a review (full or partial) or a PDF transfer, or says yes to Claude's suggestions in the chat. The new item names the item that it corrects.
     - **Reopen round** takes the click back until the round is applied. Claude never asks for this only to add its own findings.
     - If only the click is missing, tell the author, with the full path of the page. Rounds applied before 2026-12-27 need no click.
+- **The checks must end** (author, 2026-12-27). Each source check of new text found small faults, which led to another round, without an end.
+    1. **Applying a round runs the mechanical checks only** (step 9 of "The steps"). Claude proposes no new items.
+    2. **A content review happens only when the author asks for one.** One request gives one review and one list of findings.
+    3. **Corrections from a review are not reviewed again.** Claude computes their numbers before the author sees them. The author's decision is the last check.
+    4. **At most two runs of the mechanical checks.** Run them, fix the form of what fails in one pass, and run them once more. If a check still fails, or if a fix for one rule breaks another rule, stop and report both rules to the author. Do not fix again: two rules that conflict (for example, British spelling and US spelling) would give an endless sequence of corrections.
 - **A decision is never changed by Claude** (author, 2026-12-20). Items are only appended: new items get new ids and start undecided, and the decisions and the text of the decided items stay as they are. `review_html.py` keeps the fingerprint of every item as shown in `<module>-<unit>_review.shown.json`, and it stops if the text of a decided item has changed since the author saw it. To propose a new version of a decided item, add an item `<id>-r1` that says which item it replaces.
 - **A round is closed once it is applied** (author, 2026-12-20). After `--applied`, no item of the round can change: the page locks the boxes of every item of the round, the rejected ones too. A new round (`--new-round`) starts only when the latest round is closed: every item accepted or rejected, every note Reviewed, and every accepted item applied (see "One request, one round"). The author's notes on the page (`html-notes`) are the conversation with Claude about the items, so they count like the decisions.
 - **Claude makes the three commits of a round itself, without asking** (author, 2026-12-20). This is an exception to "commit only when the author asks", for these three commits only:
