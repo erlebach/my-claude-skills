@@ -93,6 +93,13 @@ def notes_repo(data, root):
     return top, nf.relative_to(top).as_posix()
 
 
+def file_text(root, path, commit):
+    """The text of a file (path from the workspace folder) at a commit of the repository that holds it."""
+    f = (root / path).resolve()
+    top = Path(git(f.parent, "rev-parse", "--show-toplevel").strip()).resolve()
+    return git(top, "show", f"{commit}:{f.relative_to(top).as_posix()}")
+
+
 def version(text):
     """The version of a notes file: the first 12 hex digits of its SHA-256. The site prints it under
     the title of the notes page (layouts/_partials/notes-version.html), so it is on every PDF."""
@@ -135,6 +142,10 @@ def load(json_path):
     texts, bad = {}, []
     for it in data["items"]:
         r = next(r for r in data["rounds"] if r["id"] == round_of(data, it))
+        if it.get("file"):    # an item about another file quotes that file at its own commit
+            if it["quote"] not in file_text(root, it["file"], it["file_commit"]):
+                bad.append(f"{it['id']} ({it['file']}, {it['file_commit']})")
+            continue
         c = r["reviewed"]["commit"]
         if c not in texts:
             texts[c] = git(top, "show", f"{c}:{rel}")
@@ -168,6 +179,13 @@ def item_html(it, notes_url):
     linkline = (f'<div class="linked"><b>Linked with</b> '
                 + ", ".join(f'<a href="#{o}">{o}</a>' for o in linked)
                 + ": one choice accepts, rejects or clears them together.</div>" if linked else "")
+    loc = (f'Line {it.get("line", "?")} · <a href="{link}" target="_blank" rel="noopener">{html.escape(it.get("section", ""))} ↗</a>')
+    show = lambda s: md(s, notes_url)
+    if it.get("file"):
+        loc = f'<b>Not in the notes:</b> <code>{html.escape(it["file"])}</code>, line {it.get("line", "?")}'
+        applied = applied.replace("✓ in the notes", "✓ applied")
+        if it["file"].endswith((".js", ".html", ".py")):    # source code: show it as it is
+            show = lambda s: f"<p><code>{html.escape(s)}</code></p>"
     yours = (f'<div class="yours"><b>Your comment (PDF page {it.get("page", "?")}):</b> {md(it.get("comment", ""), notes_url)}</div>'
              if human else "")
     return f"""
@@ -180,12 +198,12 @@ def item_html(it, notes_url):
     <span class="badge {it.get('verdict', 'valid')}">{it.get('verdict', 'valid')}</span>
     <span class="conf">confidence: {it.get('confidence', '')}</span>
   </div>
-  <div class="loc">Line {it.get('line', '?')} · <a href="{link}" target="_blank" rel="noopener">{html.escape(it.get('section', ''))} ↗</a> <span class="runs">({html.escape(runs)})</span></div>
+  <div class="loc">{loc} <span class="runs">({html.escape(runs)})</span></div>
   {linkline}
   {yours}
-  <div class="now"><b>Now:</b><blockquote>{md(it['quote'], notes_url)}</blockquote></div>
+  <div class="now"><b>Now:</b><blockquote>{show(it['quote'])}</blockquote></div>
   <div class="problem"><b>{'My answer' if human else 'Problem'}:</b> {md(it.get('problem', ''), notes_url)}</div>
-  <div class="change"><b>{label}:</b> {md(it.get('change', ''), notes_url)}</div>
+  <div class="change"><b>{label}:</b> {show(it.get('change', ''))}</div>
   {also}
   {changed}
 </section>"""
@@ -672,7 +690,7 @@ def decisions(json_path):
     for it in data["items"]:
         mark = f" [in the notes, {it['applied']}]" if it.get("applied") else ""
         groups[saved.get(it["id"])].append(
-            f"{it['id']} ({it.get('action')}, line {it.get('line')}): {it.get('section')}{mark}")
+            f"{it['id']} ({it.get('action')}, line {it.get('line')}): {it.get('file') or it.get('section')}{mark}")
     for k, name in (("accept", "Accepted"), ("reject", "Rejected"), (None, "Undecided")):
         print(f"{name} ({len(groups[k])}):" + "".join("\n  " + x for x in groups[k]))
     todo = [it["id"] for it in data["items"] if saved.get(it["id"]) == "accept" and not it.get("applied")]
