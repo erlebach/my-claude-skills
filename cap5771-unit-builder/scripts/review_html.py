@@ -17,6 +17,8 @@ The page is notes_pdf/<unit>_<stamp>_claude-review.html. Each item has an "Accep
 both start unchecked, and Claude's suggestion colors one of them (green: accept, red: reject). In Chrome,
 the author connects the folder once; every change is then written to
 notes_pdf/<unit>_<stamp>_claude-review.decisions.js. The browser also keeps a copy in localStorage.
+The button "Round complete" closes the latest round: the click is saved in the decisions file
+("complete"), and only then can the round be applied. After it, the build refuses new items in that round.
 The build adds the html-notes layer (comments in <unit>_<stamp>_claude-review.notes.js) and keeps
 an existing notes file. Format of the items file: notes_pdf/review_items_schema.md.
 """
@@ -204,6 +206,9 @@ h2 { font: 600 1.15rem/1.3 system-ui, sans-serif; margin: 2rem 0 .6rem; padding-
 #bar { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid var(--line); font: 14px/1.4 system-ui, sans-serif; }
 #bar .in { max-width: 860px; margin: 0 auto; padding: .5rem 1.2rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 #bar button, #bar select { font: inherit; padding: .25rem .6rem; border: 1px solid #b8c0cc; border-radius: 6px; background: #fff; cursor: pointer; }
+#bar button:disabled { opacity: .45; cursor: default; }
+#bar #complete { font-weight: 600; border-color: #1b7a43; color: #1b7a43; } #bar #complete:disabled { border-color: #b8c0cc; color: inherit; }
+#roundstate.on { color: #1b7a43; } #roundstate.off { color: #6a4b00; }
 #bar button[aria-pressed="true"] { background: #1d2430; color: #fff; border-color: #1d2430; }
 #count { font-weight: 600; margin-right: .5rem; }
 #kind { max-width: 12rem; }
@@ -269,7 +274,12 @@ JS = r"""
   // state: every item undecided, then the decisions file, then a newer localStorage copy.
   // A decision is 'accept' or 'reject'; an item without one is undecided. Older pages saved
   // true/false for every item: a value equal to the suggestion was never a choice, so it is dropped.
-  let state = {updated: null, decisions: {}};
+  // complete: the author's click on "Round complete" {round, at, items}; it counts only for the latest round, with the same items
+  let state = {updated: null, decisions: {}, complete: null};
+  const ROUND = document.body.dataset.last, CLOSED = document.body.dataset.lastApplied === '1';
+  const roundIds = items.filter(it => it.dataset.round === ROUND).map(it => it.dataset.id);
+  const isComplete = () => !!state.complete && !CLOSED && state.complete.round === ROUND && [...state.complete.items].sort().join() === [...roundIds].sort().join();
+  const fixed = new Set(items.filter(it => acc[it.dataset.id].disabled).map(it => it.dataset.id));   // items of closed rounds
   const upgrade = d => { const out = {};
     for (const [id, v] of Object.entries(d || {})) {
       if (v === 'accept' || v === 'reject') out[id] = v;
@@ -282,10 +292,11 @@ JS = r"""
   let local = null; try { local = JSON.parse(localStorage.getItem(KEY) || 'null');
     for (const f of FORMER) if (!local) local = JSON.parse(localStorage.getItem('review-decisions:' + f) || 'null'); } catch (e) {}
   for (const src of [file, local].filter(Boolean).sort((a, b) => (a.updated || '').localeCompare(b.updated || '')))
-    state.decisions = upgrade(src.decisions), state.updated = src.updated;
+    state.decisions = upgrade(src.decisions), state.updated = src.updated, state.complete = src.complete || null;
   const paint = () => {
     let a = 0, r = 0;
     items.forEach(it => { const d = state.decisions[it.dataset.id];
+      acc[it.dataset.id].disabled = rej[it.dataset.id].disabled = fixed.has(it.dataset.id) || isComplete();
       acc[it.dataset.id].checked = d === 'accept'; rej[it.dataset.id].checked = d === 'reject';
       it.classList.toggle('rejected', d === 'reject'); it.classList.toggle('undecided', !d);
       if (d === 'accept') a++; if (d === 'reject') r++; });
@@ -294,8 +305,43 @@ JS = r"""
     document.getElementById('count').textContent = `${a} accepted, ${r} rejected, ${ap} in the notes`;
     const todo = document.getElementById('todo');
     todo.textContent = u ? `${u} undecided` : 'All items decided'; todo.classList.toggle('done', !u);
-    applyFilter();
+    paintRound(); applyFilter();
   };
+  // ---- "Round complete": enabled when every item is decided and every note is answered and Reviewed (author, 2026-12-27)
+  let noteState = {review: [], answer: []}, dir = null;
+  const NOTESKEY = 'wmn-pending:' + location.pathname;
+  async function readNotes() {   // the newest of: the notes loaded with the page, the unsaved copy of the notes layer, the file on disk
+    const all = [window.NOTES];
+    try { all.push(JSON.parse(localStorage.getItem(NOTESKEY) || 'null')); } catch (e) {}
+    try { if (dir && (await dir.queryPermission({mode: 'readwrite'})) === 'granted') {
+      const t = await (await (await dir.getFileHandle(STEM + '.notes.js')).getFile()).text(); all.push(JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))); } } catch (e) {}
+    const d = all.filter(x => x && Array.isArray(x.notes)).sort((a, b) => (a.updated || '').localeCompare(b.updated || '')).pop();
+    const N = d ? d.notes : [], txt = n => (n.text || '').trim();
+    noteState = {review: N.filter(n => (n.status && !n.reviewed) || (n.was && (txt(n) || n.status))).map(n => n.num),   // as to_review() and to_answer()
+                 answer: N.filter(n => n.ai || (txt(n) && !n.status)).map(n => n.num)};
+  }
+  const left = () => { const u = roundIds.filter(id => !state.decisions[id]).length, o = [], num = a => a.map(x => '#' + x).join(', ');
+    if (u) o.push(`${u} undecided`);
+    if (noteState.review.length) o.push(`to mark Reviewed: ${num(noteState.review)}`);
+    if (noteState.answer.length) o.push(`Claude must answer: ${num(noteState.answer)}`);
+    return o; };
+  function paintRound() {
+    const b = document.getElementById('complete'), t = document.getElementById('roundstate'), o = left(), c = isComplete();
+    document.body.classList.toggle('complete', c);
+    b.classList.toggle('hidden', CLOSED); b.textContent = c ? 'Reopen round' : 'Round complete'; b.disabled = !c && o.length > 0;
+    b.title = c ? `Round ${ROUND} is complete: nothing can be added to it. Reopen it to change a choice or to let Claude add items.`
+      : o.length ? `Round ${ROUND} is not ready: ${o.join('; ')}.` : `Close round ${ROUND}: Claude can then apply it, and adds nothing more to it.`;
+    t.textContent = CLOSED ? `${ROUND}: in the notes` : c ? `✓ ${ROUND} complete` + (o.length ? ', but ' + o.join('; ') : '') : `${ROUND} open: ` + (o.length ? o.join('; ') : 'ready to complete');
+    t.className = CLOSED || (c && !o.length) ? 'on' : 'off';
+    for (const id of ['all', 'clear']) document.getElementById(id).disabled = c;
+  }
+  const watchNotes = () => readNotes().then(paintRound);
+  document.getElementById('complete').addEventListener('click', async () => {
+    if (isComplete()) { if (!confirm(`Reopen round ${ROUND}? Claude can then add items to it again.`)) return; state.complete = null; }
+    else { await readNotes(); if (left().length) { paintRound(); return; }
+      state.complete = {round: ROUND, at: new Date().toISOString(), items: roundIds}; }
+    paint(); write(); });
+  setInterval(watchNotes, 2000);
   // step through the items that the current filter shows (J next, K previous)
   let cur = -1, moved = false;
   for (const ev of ['wheel', 'touchmove']) addEventListener(ev, () => moved = true, {passive: true});
@@ -356,7 +402,6 @@ JS = r"""
   const ASK = `click "Connect folder" and choose the folder ${FNAME} (${FOLDER}), which holds this page`;
   document.getElementById('connect').title = `Choose the folder ${FOLDER}, which holds this page. Every change is then saved to ${STEM}.decisions.js there.`;
   document.querySelectorAll('.folder').forEach(e => e.textContent = FOLDER);
-  let dir = null;
   const idb = () => new Promise((ok, no) => { const r = indexedDB.open('review-decisions', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const idbGet = async k => { const db = await idb(); return new Promise(ok => { const q = db.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); };
@@ -369,7 +414,7 @@ JS = r"""
     try {
       if ((await dir.queryPermission({mode: 'readwrite'})) !== 'granted') { say('Not saved to file: ' + ASK, false); return; }
       const fh = await dir.getFileHandle(STEM + '.decisions.js', {create: true}); const w = await fh.createWritable();
-      await w.write('window.REVIEW_DECISIONS = ' + JSON.stringify({page: STEM, updated: state.updated, decisions: state.decisions}, null, 1) + ';\n');
+      await w.write('window.REVIEW_DECISIONS = ' + JSON.stringify({page: STEM, updated: state.updated, complete: state.complete, decisions: state.decisions}, null, 1) + ';\n');
       await w.close(); say('✓ Saved to ' + STEM + '.decisions.js', true);
     } catch (e) { say('Not saved: ' + e.message, false); }
   }
@@ -381,7 +426,7 @@ JS = r"""
       dir = d; await idbPut(STEM, dir); write(); } catch (e) { say('Folder not connected: ' + ASK, false); }
   });
   document.getElementById('copy').addEventListener('click', () => {
-    navigator.clipboard.writeText(JSON.stringify({page: STEM, updated: state.updated, decisions: state.decisions}, null, 1));
+    navigator.clipboard.writeText(JSON.stringify({page: STEM, updated: state.updated, complete: state.complete, decisions: state.decisions}, null, 1));
     say('Decisions copied to the clipboard', true); });
   document.getElementById('all').addEventListener('click', () => {
     if (!confirm('Accept every item? This replaces every Reject.')) return;
@@ -393,7 +438,7 @@ JS = r"""
   // linked items (data-with) get the same choice; an item already in the notes never changes
   const group = id => [id, ...(items.find(it => it.dataset.id === id).dataset.with || '').split(' ').filter(Boolean)]
     .filter(i => !items.find(it => it.dataset.id === i).classList.contains('applied'));
-  const choose = (id, v, on) => { for (const i of group(id)) { if (on) state.decisions[i] = v; else delete state.decisions[i]; } paint(); write(); };
+  const choose = (id, v, on) => { if (isComplete()) return; for (const i of group(id)) { if (on) state.decisions[i] = v; else delete state.decisions[i]; } paint(); write(); };
   items.forEach(it => { const id = it.dataset.id;
     acc[id].addEventListener('change', e => choose(id, 'accept', e.target.checked));
     rej[id].addEventListener('change', e => choose(id, 'reject', e.target.checked)); });
@@ -409,7 +454,7 @@ JS = r"""
     sc.onerror = () => sc.remove(); document.head.appendChild(sc); };
   addEventListener('focus', checkBuild); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
   setInterval(checkBuild, 30000);
-  paint();
+  paint(); watchNotes();
 })();
 """
 
@@ -431,6 +476,26 @@ def read_decisions(jp, items):
     return out
 
 
+def last_round(jp, data):
+    """(round, its item ids, state) of the latest round. State: "applied"; "complete" (the author clicked "Round
+    complete" on the page, and the round still has the same items); or "open"."""
+    r = data["rounds"][-1]
+    ids = [it["id"] for it in data["items"] if round_of(data, it) == r["id"]]
+    if r.get("applied"):
+        return r, ids, "applied"
+    f = jp.with_name(jp.stem + ".decisions.js")
+    c = None
+    if f.exists():
+        c = json.loads(re.sub(r"^window\.REVIEW_DECISIONS\s*=\s*|;\s*$", "", f.read_text().strip())).get("complete")
+    if c and c["round"] == r["id"]:
+        if sorted(c["items"]) != sorted(ids):
+            sys.exit(f"Round {r['id']} is complete (the author clicked at {c['at']}), but its items changed: "
+                     f"{sorted(set(c['items']) ^ set(ids))}. Restore them. New items go into the next round, or the author "
+                     "clicks \"Reopen round\" on the page first.")
+        return r, ids, "complete"
+    return r, ids, "open"
+
+
 def fingerprint(it):
     """What the author decided on: the item as shown, without the 'applied' mark."""
     keep = {k: it.get(k) for k in ("quote", "action", "change", "also", "problem", "comment")}
@@ -447,6 +512,7 @@ def build(json_path):
     if lost:
         sys.exit(f"{stem}.decisions.js has decisions for items not in {jp.name}: {lost}. "
                  "Item ids of a round must not change; a new review of a new version gets a new stamp (<unit>_<new stamp>_claude-review.json).")
+    last_round(jp, data)    # stops if items were added to a round that the author has completed
     # A decided item is frozen: the text that the author accepted or rejected must not change.
     # <stem>.shown.json keeps the fingerprint of every item as last built.
     shown_f = jp.with_name(stem + ".shown.json")
@@ -503,7 +569,7 @@ def build(json_path):
 <script src="{katex}/katex.min.js"></script>
 <script src="{stem}.decisions.js" onerror="void 0"></script>
 <style>{CSS}</style></head>
-<body data-stem="{stem}" data-build="{built}" data-former="{html.escape(' '.join(data.get('former_stems', [])))}">
+<body data-stem="{stem}" data-last="{html.escape(last)}" data-last-applied="{1 if data['rounds'][-1].get('applied') else 0}" data-build="{built}" data-former="{html.escape(' '.join(data.get('former_stems', [])))}">
 <div id="stale" role="alert">This page was rebuilt after you opened it. Reload it (Cmd+R) to see the new version; your choices and notes are kept.</div>
 <div id="bar"><div class="in">
   <span id="todo" aria-live="polite"></span>
@@ -511,6 +577,8 @@ def build(json_path):
   <span id="pos" aria-live="polite"></span>
   <button id="next" title="Next item in this view (J)" aria-label="Next item in this view">▶</button>
   <span id="count"></span>
+  <button id="complete" disabled>Round complete</button>
+  <span id="roundstate" aria-live="polite"></span>
   <button id="all">Accept all</button>
   <button id="clear">Clear all</button>
   <button data-filter="all" aria-pressed="true">All</button>
@@ -535,7 +603,7 @@ def build(json_path):
   <li><b>Reviewer:</b> {html.escape(data.get('reviewer', ''))}, {html.escape(data.get('reviewed_on', ''))}. Numbers: <code>{html.escape(data.get('numbers_script', ''))}</code>.</li>
   <li><b>Items:</b> {len(items)}: {n_valid} valid, {n_doubt} doubtful, {n_q} question{'' if n_q == 1 else 's'}.</li>
   <li><b>Page built:</b> {built}. If this page is rebuilt while it is open, a red bar asks you to reload it.</li>
-  <li><b>How to use:</b> check Accept or Reject on every item. An accepted item will be applied. A choice on an item marked "Linked with" also sets the items that it names. Every item starts undecided; the colored box is Claude's suggestion (green: accept, red: reject). ◀ ▶, or the keys J and K, go through the items that the current filter shows. The review is complete when every item is accepted or rejected and every note that shows a Reviewed button is marked Reviewed. To change a proposal or answer a question, add a note to the item (hover, then the gold +). In Chrome, click "Connect folder" once and choose the folder that holds this page, <code class="folder">notes_pdf</code>: every change is then saved to <code>{stem}.decisions.js</code> there. The section links open your preview on port 1313.</li>
+  <li><b>How to use:</b> check Accept or Reject on every item. An accepted item will be applied. A choice on an item marked "Linked with" also sets the items that it names. Every item starts undecided; the colored box is Claude's suggestion (green: accept, red: reject). ◀ ▶, or the keys J and K, go through the items that the current filter shows. When every item is accepted or rejected and every note that shows a Reviewed button is marked Reviewed, click <b>Round complete</b>: Claude can then apply the round, and adds nothing more to it. Until the round is applied, <b>Reopen round</b> takes the click back. To change a proposal or answer a question, add a note to the item (hover, then the gold +). In Chrome, click "Connect folder" once and choose the folder that holds this page, <code class="folder">notes_pdf</code>: every change is then saved to <code>{stem}.decisions.js</code> there. The section links open your preview on port 1313.</li>
 </ul>
 {rounds_html}
 {''.join(body)}
@@ -624,8 +692,13 @@ def decisions(json_path):
     split = sorted({tuple(sorted([i, *w])) for i, w in link_groups(data).items() if len({saved.get(x) for x in [i, *w]}) > 1})
     if split:
         print("Linked items with different choices (choose again on one of them): " + "; ".join(", ".join(g) for g in split))
-    done = not groups[None] and not open_notes and not unanswered and not split
-    print("Review complete: " + ("yes" if done else "no. notes.md stays unchanged until every item is "
+    rnd, _, state = last_round(jp, data)
+    ready = not groups[None] and not open_notes and not unanswered and not split
+    print(f"Round {rnd['id']}: " + {"applied": "applied", "complete": "complete (the author clicked \"Round complete\")",
+                                   "open": "open"}[state])
+    done = ready and state != "open"
+    print("Review complete: " + ("yes" if done else "no. Everything is decided and reviewed; only the author's click on "
+                                 "\"Round complete\" is missing. notes.md stays unchanged until then." if ready else "no. notes.md stays unchanged until every item is "
                                  "accepted or rejected, linked items agree and every note is answered and reviewed."))
     print("Notes on items: python3 ~/.claude/skills/html-notes/scripts/resolve_notes.py "
           f"{jp.with_suffix('.html')} list --all")
@@ -654,7 +727,7 @@ def new_round(json_path, pdf=None, source=""):
         print(f"added {Path(pdf).name} to the open round {last['id']}. Give each new item \"round\": \"{last['id']}\".")
         return
     if data.get("rounds") and not decisions(json_path):
-        sys.exit(f"Round {data['rounds'][-1]['id']} is not complete: decide every item and mark every note Reviewed first.")
+        sys.exit(f"Round {data['rounds'][-1]['id']} is not complete: the author decides every item, marks every note Reviewed, and clicks \"Round complete\" first.")
     if data.get("rounds"):
         # One request of the author = one round; a round is closed only when it is decided AND applied.
         last = data["rounds"][-1]["id"]
