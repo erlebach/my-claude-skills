@@ -198,7 +198,7 @@ def item_html(it, notes_url):
     <span class="badge {it.get('verdict', 'valid')}">{it.get('verdict', 'valid')}</span>
     <span class="conf">confidence: {it.get('confidence', '')}</span>
   </div>
-  <div class="loc">{loc} <span class="runs">({html.escape(runs)})</span></div>
+  <div class="loc">{loc}{f' <span class="runs">({html.escape(runs)})</span>' if runs else ''}</div>
   {linkline}
   {yours}
   <div class="now"><b>Now:</b><blockquote>{show(it['quote'])}</blockquote></div>
@@ -236,6 +236,12 @@ h2 { font: 600 1.15rem/1.3 system-ui, sans-serif; margin: 2rem 0 .6rem; padding-
 .item.doubtful { border-left-color: #c28a00; }
 .item.question { border-left-color: var(--q); }
 .item.rejected { opacity: .62; }
+/* Chrome draws the menu itself only with base-select; without it, the system menu ignores the dimmed color */
+@supports (appearance: base-select) {
+  #kind, #kind::picker(select) { appearance: base-select; }
+  #kind::picker(select) { max-height: 80vh; overflow-y: auto; }
+}
+#kind option.decided { color: #7a828f; }
 .item.undecided { border-style: dashed; border-left-style: solid; }
 .item.flash { outline: 3px solid #f0b400; outline-offset: 2px; }
 #todo { font-weight: 600; } #todo.done { color: var(--ok); }
@@ -257,6 +263,9 @@ h2 { font: 600 1.15rem/1.3 system-ui, sans-serif; margin: 2rem 0 .6rem; padding-
 .rounds ul { margin: 0; padding-left: 1.1rem; }
 #stale { display: none; background: #a3261b; color: #fff; padding: .4rem 1.2rem; font: 600 14px/1.4 system-ui, sans-serif; }
 #stale.on { display: block; }
+#ready { display: none; background: #1b7a43; color: #fff; padding: .5rem 1.2rem; font: 600 15px/1.4 system-ui, sans-serif; text-align: center; }
+#ready.on { display: block; }
+#bar #ready button { margin-left: .6rem; background: #fff; color: #14572f; border-color: #fff; font-weight: 700; }
 .item.applied .acc, .item.applied .rej, .item.applied input { cursor: default; }
 .yours { background: var(--qbg); border-radius: 6px; padding: .35rem .7rem; margin: .4rem 0; }
 .linked { background: var(--qbg); color: var(--q); border-radius: 6px; padding: .25rem .7rem; margin: .4rem 0; font: 14px/1.4 system-ui, sans-serif; }
@@ -347,6 +356,10 @@ JS = r"""
   function paintRound() {
     const b = document.getElementById('complete'), t = document.getElementById('roundstate'), o = left(), c = isComplete();
     document.body.classList.toggle('complete', c);
+    // the green bar: only the click is missing (author, 2026-12-28: the button alone is easy to miss)
+    const ready = !CLOSED && !c && !o.length, rt = ready ? 'Everything is decided and reviewed. One click is left, so that Claude can apply the round:' : '';
+    document.getElementById('ready').classList.toggle('on', ready);
+    if (document.getElementById('readytext').textContent !== rt) document.getElementById('readytext').textContent = rt;
     b.classList.toggle('hidden', CLOSED); b.textContent = c ? 'Reopen round' : 'Round complete'; b.disabled = !c && o.length > 0;
     b.title = c ? `Round ${ROUND} is complete: nothing can be added to it. Reopen it to change a choice or to let Claude add items.`
       : o.length ? `Round ${ROUND} is not ready: ${o.join('; ')}.` : `Close round ${ROUND}: Claude can then apply it, and adds nothing more to it.`;
@@ -361,6 +374,7 @@ JS = r"""
     else { await readNotes(); if (left().length) { paintRound(); return; }
       state.complete = {round: ROUND, at: new Date().toISOString(), items: roundIds}; }
     paint(); write(true); });
+  document.getElementById('readybtn').addEventListener('click', () => document.getElementById('complete').click());
   setInterval(watchNotes, 2000);
   // step through the items that the current filter shows (J next, K previous)
   let cur = -1, moved = false;
@@ -399,7 +413,15 @@ JS = r"""
   });
   // filters
   let filter = 'all', kind = '', round = document.getElementById('round').value;
+  // the menu of kinds: (items / undecided) in the selected round; a kind with nothing undecided is dimmed (author, 2026-12-28)
+  function paintKinds() {
+    const inRound = items.filter(it => !round || it.dataset.round === round);
+    document.querySelectorAll('#kind option').forEach(o => {
+      const its = inRound.filter(it => !o.value || it.dataset.kind === o.value), u = its.filter(it => !state.decisions[it.dataset.id]).length;
+      o.textContent = `${o.dataset.label} (${its.length}/${u})`; o.classList.toggle('decided', !u); o.hidden = !its.length && o.value !== kind; });
+  }
   function applyFilter() {
+    paintKinds();
     items.forEach(it => { const on = state.decisions[it.dataset.id];
       const show = (filter === 'all' || (filter === 'acc' && on === 'accept') || (filter === 'rej' && on === 'reject') || (filter === 'und' && !on) || (filter === 'toapply' && on === 'accept' && !it.classList.contains('applied')) ||
                     (filter === 'q' && it.classList.contains('question')) || (filter === 'human' && it.classList.contains('human')) || (filter === 'ai' && !it.classList.contains('human')) || (filter === 'doubt' && it.classList.contains('doubtful')))
@@ -407,7 +429,8 @@ JS = r"""
       it.classList.toggle('hidden', !show); });
     cur = -1; if (document.getElementById('pos')) showPos();
     document.querySelectorAll('h2[data-sec]').forEach(h => {
-      const any = items.some(it => it.dataset.sec === h.dataset.sec && !it.classList.contains('hidden'));
+      let any = false;   // only the items under this heading: several sections have the same name ("Check yourself")
+      for (let e = h.nextElementSibling; e && !e.matches('h2'); e = e.nextElementSibling) any = any || (e.matches('.item') && !e.classList.contains('hidden'));
       h.classList.toggle('hidden', !any); });
   }
   document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
@@ -578,7 +601,7 @@ def build(json_path):
     n_doubt = sum(it.get("verdict") == "doubtful" and it.get("action") != "question" for it in items)
     n_q = sum(it.get("action") == "question" for it in items)
     kinds = sorted({it.get("kind", 14) for it in items})
-    kind_opts = "".join(f'<option value="{k}">{k}. {KINDS.get(k, "Other")} ({sum(it.get("kind") == k for it in items)})</option>' for k in kinds)
+    kind_opts = "".join(f'<option value="{k}" data-label="{k}. {KINDS.get(k, "Other")}">{k}. {KINDS.get(k, "Other")}</option>' for k in kinds)
     body, sec = [], None
     closed = {r["id"] for r in data["rounds"] if r.get("applied")}
     links = link_groups(data)
@@ -600,7 +623,7 @@ def build(json_path):
 <style>{CSS}</style></head>
 <body data-stem="{stem}" data-last="{html.escape(last)}" data-last-applied="{1 if data['rounds'][-1].get('applied') else 0}" data-build="{built}" data-former="{html.escape(' '.join(data.get('former_stems', [])))}">
 <div id="stale" role="alert">This page was rebuilt after you opened it. Reload it (Cmd+R) to see the new version; your choices and notes are kept.</div>
-<div id="bar"><div class="in">
+<div id="bar"><div id="ready" role="status"><span id="readytext"></span><button id="readybtn">Round complete</button></div><div class="in">
   <span id="todo" aria-live="polite"></span>
   <button id="prev" title="Previous item in this view (K)" aria-label="Previous item in this view">◀</button>
   <span id="pos" aria-live="polite"></span>
@@ -620,7 +643,7 @@ def build(json_path):
   <button data-filter="human" aria-pressed="false">Human</button>
   <button data-filter="ai" aria-pressed="false">AI</button>
   <select id="round" aria-label="Round">{round_opts}<option value="">All rounds</option></select>
-  <select id="kind" aria-label="Kind of problem"><option value="">All kinds</option>{kind_opts}</select>
+  <select id="kind" aria-label="Kind of problem" title="(items / undecided) in the selected round. A dimmed kind has nothing left to decide."><option value="" data-label="All kinds">All kinds</option>{kind_opts}</select>
   <button id="connect">Connect folder</button>
   <button id="copy">Copy decisions</button>
   <span id="sync" aria-live="polite"></span>
