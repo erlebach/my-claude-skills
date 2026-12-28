@@ -12,7 +12,7 @@ Goal: the user gets one short report — the review verdict, each comment with i
 - **Post nothing to GitHub until the user approves it.** Replies, review comments and reactions are all drafts first.
 - **Change no code.** When a fix is warranted, describe it in the reply and in the report; the user decides whether to apply it.
 - **Never merge, close, approve or request changes** unless the user asks. If they ask to merge, follow the merge rule below.
-- Keep every message to the user short and focused: verdict first, no narration.
+- Keep every message to the user short and focused, with no narration. A report starts with the plain-language summary (step 2a), then the verdict.
 
 ## 1. Identify the PR
 
@@ -152,12 +152,12 @@ main. A PR is updated only when it is processed or just before its merge.
 
 ## R. Recheck after the submitter's fixes
 
-1. **Find what is new.** Take the time of your last review comment. List the commits after it (`gh pr view <n> --json commits`). Read the submitter's replies after it. Read your earlier review comment: its numbered findings are the checklist.
+1. **Find what is new**, then give the plain-language summary (step 2a). Take the time of your last review comment. List the commits after it (`gh pr view <n> --json commits`). Read the submitter's replies after it. Read your earlier review comment: its numbered findings are the checklist.
 2. **Check the base.** Apply step 1a: up to date, or merge the base in when it merges cleanly. With conflicts, the recheck ends here: draft the merge request (form in step 3) and report.
 3. **Check each earlier finding.** For each one, decide: **fixed**, **partly fixed** (say what is missing) or **not fixed**. A finding that was reproduced before is reproduced again on the new code, with the same command. The other findings: read the new code, then use one Sonnet agent for all of them together, as in step 3. A finding the submitter disputes is answered under step 4, not marked "not fixed".
 4. **Review only the new commits.** Invoke `code-review` with `medium` on the diff of the new commits (`git diff <last reviewed head>..origin/<head>`, or name the commit range). Verify its findings as in step 3.
 5. **Run the tests on the branch.** After step 2, the branch contains the base, so it is the merged result. Use the test run chosen in step 1b (time limits as in step 3, with the 15-minute build exception). Compare the counts with the submitter's claims and report any difference.
-6. **Report and draft the reply.** Use the step 5 report shape, with one line per earlier finding (fixed / partly fixed / not fixed, with evidence) and the new-commit findings below them. Draft one reply to the submitter, written with `plain-technical-english`. If all is fixed and the tests pass, the reply says so in 1–3 sentences, and the verdict is "ready to merge". Then continue with step 6 (post after approval) and the merge rule.
+6. **Report and draft the reply.** Use the step 5 report shape (with the plain-language summary first), with one line per earlier finding (fixed / partly fixed / not fixed, with evidence) and the new-commit findings below them. Draft one reply to the submitter, written with `plain-technical-english`. If all is fixed and the tests pass, the reply says so in 1–3 sentences, and the verdict is "ready to merge". Then continue with step 6 (post after approval) and the merge rule.
 
 ## 2. Gather (batch these calls)
 
@@ -173,6 +173,17 @@ query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){
 ```
 
 Get `<o>/<r>` from `gh repo view --json owner,name`. Skip resolved threads. Note outdated threads (the code moved) but still answer them if unanswered. A thread whose last comment is from the PR author or the current user (`gh api user --jq .login`) is already answered — skip it unless a newer reviewer comment follows.
+
+## 2a. Summarize the issue in plain language first (user's rule, 2026-12-28)
+
+Always do this, in a first review and in a recheck, before you start the review. Tell the user what the PR is about, in 3–5 short bullets or sentences:
+
+- **What the affected part does**, for a reader who does not know this code.
+- **The problem**: what goes wrong, as a person using it would see it.
+- **Why it matters**: what can happen if it is not fixed.
+- **What the submitter changed.** In a recheck: what you asked for, and what the submitter did about it.
+
+Use everyday words. Explain a technical term the first time, or leave it out. Name a file or a function only when the user needs it. Take the facts from the diff and the code, not only from the PR's description. Do not wait for an answer: go on with the review. Repeat the summary, in 1–3 sentences, at the top of the report (step 5).
 
 ## 3. Review the submission
 
@@ -240,6 +251,7 @@ One message, this shape:
 
 ```
 PR #<n> — <title>  (<url>)
+In plain language: <the problem, why it matters and what the PR changes, in 1–3 sentences>
 Verdict: <ready to merge | merge after fixes | not ready> — <one-line reason>
 CI: <passing | failing: names | pending>   Conflicts with current <base>: <none | files>   Tests on merged result: <pass | fail: … | not run: reason>
 
