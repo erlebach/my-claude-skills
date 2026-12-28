@@ -258,6 +258,9 @@ h2 { font: 600 1.15rem/1.3 system-ui, sans-serif; margin: 2rem 0 .6rem; padding-
 .badge.human { background: var(--qbg); color: var(--q); }
 .badge.applied { background: #1f7a4d; color: #fff; }
 .changed { font-size: .93rem; color: var(--dim); overflow-wrap: anywhere; }
+.roundbox { margin: 1.4rem 0; padding: .5rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.roundbox summary { font: 600 1.15rem/1.3 system-ui, sans-serif; cursor: pointer; }
+.roundbox summary span { font-weight: 400; font-size: .95rem; color: var(--dim); }
 .rounds { font: 14px/1.4 system-ui, sans-serif; margin: .6rem 0 1rem; }
 .rounds td, .rounds th { vertical-align: top; text-align: left; }
 .rounds ul { margin: 0; padding-left: 1.1rem; }
@@ -366,7 +369,20 @@ JS = r"""
     const uns = c && !saved;   // the click is not on disk, so Claude cannot see it
     t.textContent = uns ? `${ROUND} complete in this browser only, NOT SAVED: click "Connect folder"` : CLOSED ? `${ROUND}: in the notes` : c ? `✓ ${ROUND} complete` + (o.length ? ', but ' + o.join('; ') : '') : `${ROUND} open: ` + (o.length ? o.join('; ') : 'ready to complete');
     t.className = CLOSED || (c && !o.length && !uns) ? 'on' : 'off';
-    for (const id of ['all', 'clear']) document.getElementById(id).disabled = c;
+    paintBulk();
+  }
+  // "Accept shown" and "Clear shown": only the items that the filters show, and the items linked to them (author, 2026-12-28).
+  // The number is how many items the click changes. A rejected item is never accepted this way.
+  const bulk = accept => { const ids = new Set();
+    items.filter(it => !it.classList.contains('hidden') && !fixed.has(it.dataset.id) && accept === !state.decisions[it.dataset.id])
+      .forEach(it => group(it.dataset.id).forEach(i => { if (!fixed.has(i) && accept === !state.decisions[i]) ids.add(i); }));
+    return [...ids]; };
+  function paintBulk() {
+    for (const [id, word, accept] of [['all', 'Accept', true], ['clear', 'Clear', false]]) {
+      const b = document.getElementById(id), n = bulk(accept).length;
+      b.textContent = `${word} shown (${n})`; b.disabled = isComplete() || !n;
+      b.title = accept ? `Accept the ${n} undecided items that the filters show, with the items linked to them. Rejected items stay rejected.`
+        : `Clear the choice of the ${n} decided items that the filters show, with the items linked to them.`; }
   }
   const watchNotes = () => readNotes().then(paintRound);
   document.getElementById('complete').addEventListener('click', async () => {
@@ -432,6 +448,7 @@ JS = r"""
       let any = false;   // only the items under this heading: several sections have the same name ("Check yourself")
       for (let e = h.nextElementSibling; e && !e.matches('h2'); e = e.nextElementSibling) any = any || (e.matches('.item') && !e.classList.contains('hidden'));
       h.classList.toggle('hidden', !any); });
+    paintBulk();
   }
   document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
     filter = b.dataset.filter; document.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', x === b)); applyFilter(); }));
@@ -480,12 +497,10 @@ JS = r"""
   document.getElementById('copy').addEventListener('click', () => {
     navigator.clipboard.writeText(JSON.stringify({page: STEM, updated: state.updated, complete: state.complete, decisions: state.decisions}, null, 1));
     say('Decisions copied to the clipboard', true); });
-  document.getElementById('all').addEventListener('click', () => {
-    if (!confirm('Accept every item? This replaces every Reject.')) return;
-    items.filter(it => !it.classList.contains('applied')).forEach(it => state.decisions[it.dataset.id] = 'accept'); paint(); write(); });
-  document.getElementById('clear').addEventListener('click', () => {
-    if (!confirm('Clear every Accept and Reject?')) return;
-    items.filter(it => !it.classList.contains('applied')).forEach(it => delete state.decisions[it.dataset.id]); paint(); write(); });
+  for (const [id, accept] of [['all', true], ['clear', false]]) document.getElementById(id).addEventListener('click', () => {
+    const ids = bulk(accept), n = ids.length, s = n === 1 ? '' : 's';
+    if (!n || isComplete() || !confirm(accept ? `Accept ${n} undecided item${s}? Rejected items stay rejected.` : `Clear the choice of ${n} item${s}?`)) return;
+    ids.forEach(i => { if (accept) state.decisions[i] = 'accept'; else delete state.decisions[i]; }); paint(); write(); });
   // Accept and Reject exclude each other; a click on the checked box clears the item
   // linked items (data-with) get the same choice; an item already in the notes never changes
   const group = id => [id, ...(items.find(it => it.dataset.id === id).dataset.with || '').split(' ').filter(Boolean)]
@@ -590,8 +605,10 @@ def build(json_path):
                     f"<td>{where(rv)}<br>version <code>{html.escape(rv['version'])}</code><br>{html.escape(r.get('source', ''))}</td>"
                     f"<td>{where(ap) if ap else 'not yet'}</td>"
                     f"<td>{len(its)}: {html.escape(', '.join(its))}</td><td><ul>{checks}</ul></td></tr>")
-    rounds_html = ("<h2>Rounds</h2><table class=\"rounds\"><tr><th>Round</th><th>Reviewed version of notes.md</th>"
-                   "<th>Applied in</th><th>Items</th><th>Checks</th></tr>" + "".join(rows) + "</table>")
+    state = ", ".join(f"{html.escape(r['id'])} {'in the notes' if r.get('applied') else 'open'}" for r in data["rounds"])
+    # closed at first: the table can be long (author, 2026-12-28)
+    rounds_html = (f"<details class=\"roundbox\"><summary>Rounds <span>({state})</span></summary><table class=\"rounds\"><tr><th>Round</th><th>Reviewed version of notes.md</th>"
+                   "<th>Applied in</th><th>Items</th><th>Checks</th></tr>" + "".join(rows) + "</table></details>")
     last = data["rounds"][-1]["id"]
     round_opts = "".join(f'<option value="{html.escape(r["id"])}"{" selected" if r["id"] == last else ""}>'
                          f'Round {html.escape(r["id"])} ({html.escape(r["reviewed"]["commit"][:7])})</option>' for r in data["rounds"])
@@ -631,8 +648,8 @@ def build(json_path):
   <span id="count"></span>
   <button id="complete" disabled>Round complete</button>
   <span id="roundstate" aria-live="polite"></span>
-  <button id="all">Accept all</button>
-  <button id="clear">Clear all</button>
+  <button id="all">Accept shown</button>
+  <button id="clear">Clear shown</button>
   <button data-filter="all" aria-pressed="true">All</button>
   <button data-filter="und" aria-pressed="false">Undecided</button>
   <button data-filter="acc" aria-pressed="false">Accepted</button>
