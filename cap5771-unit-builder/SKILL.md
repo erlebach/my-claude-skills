@@ -91,7 +91,7 @@ The first revision of a finished unit added min–max scaling to Module 2 unit 2
 7. Check build, anchors, browser at 1440 px and 390 px, slide fit, screenshots of the new slides.
 8. Report: what changed, the parts of the unit that still do not cover the idea (explainer, interactive, quiz), and the check results. Then add an entry to `JOURNAL.md` and update `SNAPSHOT.md`.
 
-**Reviewing the notes.** Claude reviews a unit's notes first and builds an HTML review page with a checkbox per item; the author then reads, decides and adds comments (annotated PDF or Marked). Both follow `references/notes-review.md`. Each unit has one review page, `notes_pdf/<module>-<unit>_review.html`, with one round per reviewed version of the notes. Do not change `notes.md` while its review page has an unresolved note: answer the notes on the page, and wait until the author has marked every note Reviewed (a resolved note is a reviewed note) (`references/notes-review.md`, "Rules").
+**Reviewing the notes.** One procedure of eight steps, in `references/notes-review.md`. Each unit has one review page, `notes_pdf/<module>-<unit>_review.html`, and each request of the author is one round on it: a review by Claude, or the transfer of the author's PDF comments. The author accepts or rejects each item, marks each answered note Reviewed, and clicks "Round complete". Claude then applies the round to the notes and to every file made from them, without asking about the scope. Do not change `notes.md` while its review page has an unresolved note: answer the notes on the page, and wait until the author has marked every note Reviewed (a resolved note is a reviewed note) (`references/notes-review.md`, "Rules").
 
 **A term with two meanings.** If a word means different things in different texts ("normalization": standardization in data mining, min–max scaling in many libraries), say at the second meaning which one the unit uses, and link to the question-and-answer entry that explains both.
 
@@ -220,6 +220,7 @@ After step 8: report to the author with the verification results (`references/ve
 | Round half up in Python | `r()` and `fmt()` in `build/module-04/store_data.py` |
 | Which deck has a lesson | Decks are per unit, and a unit spans two lessons. Find the lesson's unit in `module-NN/_index.md` (`lessons:`), and the deck in that unit's `unit.yaml` (`materials.slides`); the deck's subtitle names its lessons. If the author names a lesson whose deck does not have the topic, say which deck you changed. |
 | Review of a unit's notes: the automated review (HTML page with checkboxes) and the author's comments (annotated PDF in `notes_pdf/`, or Marked) | `references/notes-review.md`; checklist `references/review-checklist.md`; items `references/review-items.md`; page `scripts/review_html.py`; PDF comments `scripts/pdf_comments.py` |
+| A review limited to links, equation syntax and grammar, when the author asks for it | `references/notes-review.md`, section "The pass for links, equations and grammar"; symbols typed as plain text: `scripts/plain_symbols.py` |
 | Restore the notes layer after a rebuild | `python3 ~/.claude/skills/html-notes/scripts/add_notes.py <page>` |
 
 ## Required skills

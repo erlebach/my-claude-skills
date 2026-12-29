@@ -36,7 +36,8 @@ KINDS = {1: "Unclear reference", 2: "Mention without a link", 3: "Number without
          7: "Topic that no unit teaches", 8: "Existing material not linked", 9: "Dataset hard to follow",
          10: "Notation, formatting and display", 11: "Practice", 12: "Take it further",
          13: "Plain technical English", 14: "Other",
-         15: "Why? not answered", 16: "Correct but imprecise", 17: "Weak example", 18: "Term used before it is defined"}
+         15: "Why? not answered", 16: "Correct but imprecise", 17: "Weak example", 18: "Term used before it is defined",
+         19: "Grammar", 20: "Equation syntax and symbols"}
 MATH = re.compile(r"(\$\$.+?\$\$|\\\[.+?\\\]|\\\(.+?\\\))", re.S)
 
 

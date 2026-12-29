@@ -25,6 +25,25 @@ The kinds below come from the author's reviews of earlier units. They are where 
 16. **Correct but imprecise.** A statement that is true but loose: a word that admits two readings, a rule stated without its condition, a quantity without its unit, an "always" or "never" that is not proved. Check each technical term against its definition in the vocabulary and the textbook.
 17. **A weak example.** An example that does not show the point it is there for, an invented case that a student would find unrealistic, or a story whose lesson is not stated.
 18. **A term used before it is defined,** or defined in another unit without a link.
+19. **Grammar.** Agreement, articles, tense, punctuation, a missing or repeated word, a sentence with no verb, a pronoun with the wrong number. Use US spelling. A sentence that is correct but hard to read is kind 13.
+20. **Equation syntax and symbols** (author, 2026-12-28).
+    - **A variable typed as plain text.** Every variable in the text and in the tables is math: `\( k \)`, not `k`, also with a value: `\( k = 3 \)`, not `k = 3` or `**k = 3**`. This holds for Greek letters too. Plain text shows the letter in roman type, and the same variable then has two forms on one page. To find the candidates, run `python3 ~/.claude/skills/cap5771-unit-builder/scripts/plain_symbols.py <notes.md>`, and judge each one: a point named A, a class named "o", the key N and a unit (5 K, 22 g) are not variables. The script does not list a capital letter that stands alone, so look for those when you read.
+    - **Exception: a variable of Python code** (author, 2026-12-28). A name that refers to the code is code, not math: in backquotes in the text and in tables (`k`, `n_init`, `k = 3`), and as `\texttt{…}` inside a formula (`\( \texttt{k} = 3 \)`). Decide by what the sentence refers to: "the number of neighbors \( k \)" is the quantity, "set `k` in the first cell" is the code. A code name typed as plain text, or set as an ordinary math variable, is a finding too.
+    - **Headings.** No heading of the notes has math today, and a heading gives its anchor to the links. Do not propose math in a heading, or in a link text that quotes one. If a unit has such headings, ask the author once, with one item of `action: "question"`.
+    - **LaTeX.** Delimiters that do not match, `*` or `x` for `\times`, a hyphen for a minus sign, a word or a function name set as a product of letters (use `\text{…}`, `\max`, `\log`), a multi-letter subscript without `\text{…}`.
+    - **Symbols.** One symbol for one quantity in the whole unit, defined at its first use. A vector is bold everywhere or nowhere. An index is defined.
+    - **Punctuation.** A display formula that ends a sentence ends with a period; the displays of one unit follow one rule.
+
+## The link inventory
+
+Do this for kinds 2 and 8. Reading for problems is not enough: the neural networks notes had a full review, and the next round still found 35 missing links and 14 explainer figures that were not cited (2026-12-28).
+
+1. **List the targets.** The headings of this unit's notes and of the other units' notes, the steps, options and card topics of each interactive of the unit, the figures of each explainer, the cards of the Python page, and the tables of the Data page.
+2. **List the mentions.** Go through the notes from the first line to the last. Record each mention of a module, unit, section, dataset, figure, plot, interactive step or question, with its line and one mark: linked to the most specific target, linked to a general target, or not linked.
+3. **Go through the targets the other way.** For each step, figure and card that no line links, ask whether a passage describes what it shows.
+4. **Write one item** for each mention that is not linked or is too general, and for each target of step 3 that fits a passage. Do not propose a link that repeats one in the same paragraph.
+5. **Open each proposed link** in a browser and read what it shows. An address can answer with status 200 and show the wrong step, or a page that has been taken down.
+6. **Report the counts:** mentions, linked, general, not linked.
 
 ## Decisions already made
 
@@ -32,7 +51,7 @@ Do not propose against the author's standing decisions: `references/notes-review
 
 ## Examples from the author's reviews
 
-Each example shows one problem of a kind, found by the author in a reviewed unit (`[M2U1]` data types, `[M2U2]` preprocessing, `[M3U1]` decision trees). They show what each kind means; they are not a list of passages to look for. The kinds 15 to 18 have no section here: their examples are in the sections "5. Missing explanation", "4. Imprecise or wrong statement" and "14. Other kinds".
+Each example shows one problem of a kind, found by the author in a reviewed unit (`[M2U1]` data types, `[M2U2]` preprocessing, `[M3U1]` decision trees). They show what each kind means; they are not a list of passages to look for. The kinds 15 to 20 have no section here: the examples of 15 to 18 are in the sections "5. Missing explanation", "4. Imprecise or wrong statement" and "14. Other kinds", and kinds 19 and 20 give theirs in the list above.
 
 ## 1. Unclear reference
 
